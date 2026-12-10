@@ -1,4 +1,4 @@
-name: S18 hinge isolated draft review
+name: S19 verified isolated draft review
 on:
   push:
     branches: [main]
@@ -17,11 +17,12 @@ concurrency:
 
 env:
   SITE_BASE: /arena-2-draft-preview/
-  BASE_S18: 006bf3525469d1ae1df2e28fe721236cf732aa14
+  BASE_S18: 8fd833648a06aa7c4a7467376e62469dfc7c0748
+  BASE_S19: bee7dcf1f0b2663b16677e383ccdbc14dcb9031e
 
 jobs:
   build-and-qa:
-    if: github.repository == 'Ahmed77khaled/arena-2-draft-preview'
+    if: github.repository == 'Ahmed77khaled/arena-2-draft-preview' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     outputs:
@@ -34,6 +35,7 @@ jobs:
         id: pin
         run: |
           sha=$(cat candidate.txt)
+          test "$sha" = "977a702dea222f2b221b103e75ff5e26de3fb15e"
           [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
           printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
           mkdir -p evidence
@@ -42,23 +44,27 @@ jobs:
         with:
           repository: Ahmed77khaled/arena-2
           ref: ${{ steps.pin.outputs.sha }}
-          fetch-depth: 2
+          fetch-depth: 4
           path: source
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Verify exact reviewed S18 hinge diff; preserve S01–S17
+      - name: Verify exact S19 diff; preserve S01–S18
         env:
           SOURCE_SHA: ${{ steps.pin.outputs.sha }}
         run: |
           set -euo pipefail
           test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
-          test "$(git -C source rev-parse HEAD^)" = "$BASE_S18"
+          test "$(git -C source rev-parse HEAD^^^)" = "$BASE_S18"
+          test "$(git -C source rev-parse HEAD^^)" = "3bba61bfe4be2c14cff284ab80c857d1afc29b64"
+          test "$(git -C source rev-parse HEAD^)" = "$BASE_S19"
+          test "$(git -C source diff --name-only HEAD^ HEAD)" = "src/slides/19-api-integration/styles.css"
+          git -C source diff HEAD^ HEAD > evidence/rail-repair.patch
           git -C source diff --check "$BASE_S18" HEAD
           git -C source diff --name-only "$BASE_S18" HEAD | tee evidence/source-files.txt
           test -s evidence/source-files.txt
-          diff -u <(printf '%s\n' qa/test18.cjs src/slides/18-model-integration/ModelIntegrationSlide.tsx src/slides/18-model-integration/styles.css | LC_ALL=C sort) \
+          diff -u <(printf '%s\n' qa/test09.cjs qa/test15.cjs qa/test16.cjs qa/test17.cjs qa/test18.cjs qa/test19.cjs qa/testStructure.cjs src/deck.ts src/scene.tsx src/slides.css src/slides/19-api-integration/ApiIntegrationSlide.tsx src/slides/19-api-integration/styles.css | LC_ALL=C sort) \
             <(LC_ALL=C sort evidence/source-files.txt)
           cp tools/baseline-s16-results.json evidence/baseline-s16-results.json
       - name: Build and regress the pinned candidate
@@ -86,6 +92,8 @@ jobs:
           wait_for_preview "$base"
           node tools/s16-browser.mjs "$base" evidence | tee evidence/browser.log
           S18_SOURCE_SHA="$S16_SOURCE_SHA" S18_REQUIRE_DRAFT=1 node tools/s18-clarity-browser.mjs "$base" evidence/clarity | tee evidence/clarity-browser.log
+          S19_SOURCE_SHA="$S16_SOURCE_SHA" node tools/s19-browser.mjs "$base" evidence/api | tee evidence/api-browser.log
+          node tools/s19-rail-diagnostic.mjs "$base" evidence/geometry "$S16_SOURCE_SHA" contained | tee evidence/geometry.log
       - name: Remove local runner paths from evidence logs
         if: always()
         run: |
@@ -93,7 +101,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: s18-clarity-draft-evidence
+          name: s19-draft-review-evidence
           path: evidence/
           if-no-files-found: error
           retention-days: 30
@@ -102,7 +110,7 @@ jobs:
           path: source/dist
 
   deploy-draft-only:
-    if: github.repository == 'Ahmed77khaled/arena-2-draft-preview'
+    if: github.repository == 'Ahmed77khaled/arena-2-draft-preview' && github.ref == 'refs/heads/main'
     needs: build-and-qa
     runs-on: ubuntu-24.04
     permissions:
@@ -120,7 +128,7 @@ jobs:
   verify-live:
     needs: [build-and-qa, deploy-draft-only]
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
         with:
@@ -141,19 +149,20 @@ jobs:
           test "${PAGE_URL,,}" = "$expected"
           mkdir -p live-evidence
           curl -fsS --retry 10 --retry-delay 5 --retry-all-errors --max-time 15 "${PAGE_URL}draft-source.json" -o live-evidence/draft-source.json
-          jq -e --arg sha "$S16_SOURCE_SHA" '.sha == $sha and .rebuiltResults == "pending" and .lastSlide == 18' live-evidence/draft-source.json
+          jq -e --arg sha "$S16_SOURCE_SHA" '.sha == $sha and .rebuiltResults == "pending" and .lastSlide == 19' live-evidence/draft-source.json
           npm install --prefix tools --ignore-scripts --no-save playwright-core@1.57.0 pngjs@7.0.0
           node tools/node_modules/playwright-core/cli.js install --with-deps chromium
           node tools/s16-browser.mjs "$PAGE_URL" live-evidence
           S18_SOURCE_SHA="$S16_SOURCE_SHA" S18_REQUIRE_DRAFT=1 S18_PROFILE=projector-reduced node tools/s18-clarity-browser.mjs "$PAGE_URL" live-evidence/clarity
           S18_SOURCE_SHA="$S16_SOURCE_SHA" S18_REQUIRE_DRAFT=1 S18_PROFILE=projector-normal node tools/s18-clarity-browser.mjs "$PAGE_URL" live-evidence/hinge-normal
+          S19_SOURCE_SHA="$S16_SOURCE_SHA" node tools/s19-browser.mjs "$PAGE_URL" live-evidence/api
       - name: Remove local runner paths from evidence logs
         if: always()
         run: node tools/sanitize.mjs live-evidence
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: s18-clarity-live-verification
+          name: s19-live-verification
           path: live-evidence/
           if-no-files-found: warn
           retention-days: 30

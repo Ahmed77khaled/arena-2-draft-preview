@@ -242,6 +242,8 @@ async function run([name, width, height, mode, reducedMotion]) {
     }
     await record(page);
     await page.keyboard.press("End");
+    await page.locator('.frame[data-slide="api"]').waitFor();
+    await page.keyboard.press("ArrowLeft");
     await page.locator(pane).waitFor({ state:"attached" });
     let closed, firstPart, naturalOpening;
     if (motion) {
@@ -269,7 +271,7 @@ async function run([name, width, height, mode, reducedMotion]) {
     await nowPainted(page);
     report.layout = await details(page);
     validate(report.layout);
-    assert.ok(await page.locator(pane).getByRole("button", { name:"Next slide" }).isDisabled());
+    assert.ok(await page.locator(pane).getByRole("button", { name:"Next slide" }).isEnabled());
     const reference = pixelMasks(await capture("reference"), report.layout.regions);
     const verify = async (label, take = capture) => {
       await nowPainted(page);
