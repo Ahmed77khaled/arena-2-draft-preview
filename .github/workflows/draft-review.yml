@@ -1,4 +1,4 @@
-name: S18 clarity isolated draft review
+name: S18 hinge isolated draft review
 on:
   push:
     branches: [main]
@@ -17,7 +17,7 @@ concurrency:
 
 env:
   SITE_BASE: /arena-2-draft-preview/
-  BASE_S18: 97a88e203ad8576de77821bea73d63ea54263257
+  BASE_S18: 006bf3525469d1ae1df2e28fe721236cf732aa14
 
 jobs:
   build-and-qa:
@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Verify exact reviewed S18 clarity diff; preserve S01–S17
+      - name: Verify exact reviewed S18 hinge diff; preserve S01–S17
         env:
           SOURCE_SHA: ${{ steps.pin.outputs.sha }}
         run: |
@@ -146,6 +146,7 @@ jobs:
           node tools/node_modules/playwright-core/cli.js install --with-deps chromium
           node tools/s16-browser.mjs "$PAGE_URL" live-evidence
           S18_SOURCE_SHA="$S16_SOURCE_SHA" S18_REQUIRE_DRAFT=1 S18_PROFILE=projector-reduced node tools/s18-clarity-browser.mjs "$PAGE_URL" live-evidence/clarity
+          S18_SOURCE_SHA="$S16_SOURCE_SHA" S18_REQUIRE_DRAFT=1 S18_PROFILE=projector-normal node tools/s18-clarity-browser.mjs "$PAGE_URL" live-evidence/hinge-normal
       - name: Remove local runner paths from evidence logs
         if: always()
         run: node tools/sanitize.mjs live-evidence

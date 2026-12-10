@@ -122,7 +122,9 @@ async function record(page) {
     observer.observe(target, { attributes: true, attributeFilter: ["data-active"] });
     const frame = () => {
       if (start !== undefined) {
+        const hinge = lid.getAnimations().find((animation) => animation.animationName === "mi-open");
         frames.push({ time: time() - start, parent: op(target), lid: lidRatio(),
+          hingeClock: hinge ? Number(hinge.currentTime) : null, hingeRate: hinge?.playbackRate ?? null,
           stages: Object.fromEntries(Object.entries(selects).map(([name, q]) => [name, op(target.querySelector(q))])) });
       }
       animationFrame = requestAnimationFrame(frame);
@@ -140,6 +142,27 @@ async function record(page) {
 function sequence(trace) {
   return Object.fromEntries(order.map((name) => [name, trace.frames.find((f) =>
     name === "lid" ? f.lid < .75 : f.stages[name] >= .6)?.time ?? null]));
+}
+
+function verifyHingeTrace(trace) {
+  const frames = trace.frames;
+  const visible = frames.find((f) => f.parent >= .995 && f.stages.package >= .995 && f.lid > .98);
+  const start = frames.find((f) => f.hingeClock !== null && f.hingeClock >= 3560);
+  const end = frames.find((f) => f.hingeClock !== null && f.hingeClock >= 5810);
+  const content = frames.find((f) => f.stages.trainedModel > .01);
+  assert.ok(visible && start && end && content, "natural hinge milestones");
+  const holdMs = start.time - visible.time;
+  const travelMs = end.time - start.time;
+  assert.ok(holdMs >= 800 && holdMs <= 1250, "real closed hold " + holdMs);
+  assert.ok(travelMs >= 1300 && travelMs <= 1750, "real hinge travel " + travelMs);
+  assert.equal(start.hingeRate, 1.5);
+  assert.ok(end.lid < .10 && content.time > end.time, "fully open before first content");
+  assert.ok(frames.filter((f) => f.time < end.time).every((f) =>
+    f.stages.trainedModel < .01 && f.stages.inputRules < .01 && f.stages.classMapping < .01),
+    "no contents before lid finished");
+  assert.ok(frames.some((f) => f.time > start.time && f.time < end.time && f.lid > .3 && f.lid < .7),
+    "native intermediate geometry");
+  return { holdMs, travelMs, openEndMs:end.time, firstContentMs:content.time, rate:start.hingeRate };
 }
 
 async function details(page) {
@@ -220,13 +243,21 @@ async function run([name, width, height, mode, reducedMotion]) {
     await record(page);
     await page.keyboard.press("End");
     await page.locator(pane).waitFor({ state:"attached" });
-    let closed, firstPart;
+    let closed, firstPart, naturalOpening;
     if (motion) {
       await page.waitForFunction(() => {
         const p = document.querySelector(".integration-canvas[data-active=true] .mi-package");
-        return p && +getComputedStyle(p).opacity > .75;
+        return p && +getComputedStyle(p).opacity >= .995;
       });
       closed = await capture("closed-package");
+      await page.waitForFunction(() => {
+        const current = document.querySelector(".integration-canvas[data-active=true]");
+        const lid = current.querySelector(".mi-lid");
+        const tray = current.querySelector(".mi-tray");
+        const ratio = lid.getBoundingClientRect().height / tray.getBoundingClientRect().height;
+        return ratio > .35 && ratio < .65;
+      });
+      naturalOpening = await capture("natural-mid-hinge");
       await page.waitForFunction(() => {
         const p = document.querySelector(".integration-canvas[data-active=true] .mi-part");
         return p && +getComputedStyle(p).opacity > .97;
@@ -252,6 +283,7 @@ async function run([name, width, height, mode, reducedMotion]) {
     report.finalCaptureMs = finalTime - report.initial.start;
     report.stageOrderMs = sequence(report.initial);
     if (motion) {
+      report.hinge = verifyHingeTrace(report.initial);
       assert.ok(order.every((stage, i) => report.stageOrderMs[stage] !== null
         && (!i || report.stageOrderMs[stage] > report.stageOrderMs[order[i - 1]])), JSON.stringify(report.stageOrderMs));
       const beforeOpening = paintedFrames.filter((frame) => {
@@ -268,7 +300,7 @@ async function run([name, width, height, mode, reducedMotion]) {
         return { ...frame, elapsed };
       }).filter((frame) => frame.elapsed >= report.stageOrderMs.lid - 120
         && frame.elapsed <= report.stageOrderMs.trainedModel);
-      const opening = openingFrames.map((frame) => ({
+      const opening = [...openingFrames, { bytes:naturalOpening, elapsed:undefined }].map((frame) => ({
         ...frame, lid: paintedLidFraction(frame.bytes, report.layout.tray),
       })).filter((frame) => frame.lid > .15 && frame.lid < .78)
         .sort((a,b) => Math.abs(a.lid - .5) - Math.abs(b.lid - .5))[0];
@@ -291,6 +323,7 @@ async function run([name, width, height, mode, reducedMotion]) {
     if (motion) await capture("replay-entry");
     report.replayPixels = await verify("replay");
     report.replay = await page.evaluate(() => window.s18Finish());
+    if (motion) report.replayHinge = verifyHingeTrace(report.replay);
     assert.ok(motion ? report.replay.entry.stageMin < .1 : report.replay.entry.stageMin === 1);
     assert.ok(await page.evaluate((m) => m === document.querySelector(".network-mesh"), mesh));
     await page.keyboard.press("f");
@@ -303,40 +336,9 @@ async function run([name, width, height, mode, reducedMotion]) {
     report.fullscreenPixels = await verify("fullscreen", screenshot);
     await page.keyboard.press("f");
     await page.waitForFunction(() => !document.fullscreenElement);
-    if (motion && (!report.openingFrame.native || !report.openingFrame.closedNative)) {
-      // The natural sequence was verified above. Seek the real CSS animations
-      // only for a labeled detail still when screencast missed the middle of the lift.
-      const seek = (moving) => page.locator(pane).evaluate((slide, moving) => {
-        const animations = slide.getAnimations({ subtree:true }).filter((animation) => animation.animationName?.startsWith("mi-"));
-        const lid = animations.find((animation) => animation.animationName === "mi-open");
-        const { delay, duration } = lid.effect.getTiming();
-        const time = moving ? delay + duration * .25 : delay - 60;
-        for (const animation of animations) {
-          animation.pause();
-          animation.currentTime = time;
-        }
-        return time;
-      }, moving);
-      const detail = async (moving, label) => {
-        const logicalMs = await seek(moving);
-        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-        const bytes = await screenshot(label);
-        return { logicalMs, bytes, lid: paintedLidFraction(bytes, report.layout.tray) };
-      };
-      if (!report.openingFrame.closedNative) {
-        const closed = await detail(false, "closed-package-detail-paused");
-        report.openingFrame.closedLogicalMs = closed.logicalMs;
-        report.openingFrame.closedLidFraction = closed.lid;
-        report.intermediatePixels.closed = compare(closed.bytes, reference);
-        assert.ok(closed.lid > .7);
-      }
-      if (!report.openingFrame.native) {
-        const opening = await detail(true, "package-opening-detail-paused");
-        report.openingFrame.logicalMs = opening.logicalMs;
-        report.openingFrame.paintedLidFraction = opening.lid;
-        assert.ok(opening.lid > .15 && opening.lid < .78);
-        assert.ok(compare(opening.bytes, reference).prediction < .2);
-      }
+    if (motion) {
+      assert.ok(report.openingFrame.native && report.openingFrame.closedNative, "natural closed and mid-opening pixels required; paused stills not accepted");
+      assert.ok(compare(naturalOpening, reference).model < .2, "no model text during native opening");
     }
     if (motion) assert.ok(report.intermediatePixels.closed.model < .2);
     await client.detach();
@@ -363,7 +365,7 @@ try {
     results.push(result);
     await writeFile(join(out, "summary.json"), JSON.stringify({ sourceSha, chromium:browser.version(), profiles:results }, null, 2) + "\n");
     console.log(JSON.stringify({name: result.name, passed: result.passed, failure: result.failure, errors: result.errors,
-      footer: result.layout?.clearance, stageOrderMs: result.stageOrderMs }));
+      footer: result.layout?.clearance, hinge: result.hinge, replayHinge: result.replayHinge, openingFrame: result.openingFrame, stageOrderMs: result.stageOrderMs }));
   }
   assert.ok(results.every((result) => result.passed));
 } finally {
