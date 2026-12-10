@@ -5,3 +5,5 @@ This repository hosts the draft review build. The workflow checks out the exact 
 The application source lives in `Ahmed77khaled/arena-2`. This repository supplies the hosting label, build workflow and QA runner.
 
 S17 hybrid B+C: approved illustrative network-to-analysis flow into a large ranking; no fabricated bars in pending mode.
+
+S18 hybrid B+C: schematic model package handoff, with all current compatibility evidence pending.
