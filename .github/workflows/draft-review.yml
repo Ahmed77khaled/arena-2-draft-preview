@@ -1,7 +1,7 @@
-name: S19 API journey independent QA (no deployment)
+name: S19 rail repair QA (no deployment)
 on:
   push:
-    branches: [qa/s19-api-journey]
+    branches: [codex/s19-rail-overflow-qa]
     paths:
       - 'candidate.txt'
       - 'tools/**'
@@ -12,12 +12,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: s19-independent-qa
+  group: s19-rail-repair-qa
   cancel-in-progress: false
 
 env:
   SITE_BASE: /arena-2-draft-preview/
   BASE_S18: 8fd833648a06aa7c4a7467376e62469dfc7c0748
+  BASE_S19: bee7dcf1f0b2663b16677e383ccdbc14dcb9031e
 
 jobs:
   build-and-qa:
@@ -42,7 +43,7 @@ jobs:
         with:
           repository: Ahmed77khaled/arena-2
           ref: ${{ steps.pin.outputs.sha }}
-          fetch-depth: 3
+          fetch-depth: 4
           path: source
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -54,9 +55,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
-          test "$(git -C source rev-parse HEAD^^)" = "$BASE_S18"
-          test "$(git -C source rev-parse HEAD^)" = "3bba61bfe4be2c14cff284ab80c857d1afc29b64"
+          test "$(git -C source rev-parse HEAD^^^)" = "$BASE_S18"
+          test "$(git -C source rev-parse HEAD^^)" = "3bba61bfe4be2c14cff284ab80c857d1afc29b64"
+          test "$(git -C source rev-parse HEAD^)" = "$BASE_S19"
           test "$(git -C source diff --name-only HEAD^ HEAD)" = "src/slides/19-api-integration/styles.css"
+          git -C source diff HEAD^ HEAD > evidence/rail-repair.patch
           git -C source diff --check "$BASE_S18" HEAD
           git -C source diff --name-only "$BASE_S18" HEAD | tee evidence/source-files.txt
           test -s evidence/source-files.txt
@@ -89,6 +92,7 @@ jobs:
           node tools/s16-browser.mjs "$base" evidence | tee evidence/browser.log
           S18_SOURCE_SHA="$S16_SOURCE_SHA" S18_REQUIRE_DRAFT=1 node tools/s18-clarity-browser.mjs "$base" evidence/clarity | tee evidence/clarity-browser.log
           S19_SOURCE_SHA="$S16_SOURCE_SHA" node tools/s19-browser.mjs "$base" evidence/api | tee evidence/api-browser.log
+          node tools/s19-rail-diagnostic.mjs "$base" evidence/geometry "$S16_SOURCE_SHA" contained | tee evidence/geometry.log
       - name: Remove local runner paths from evidence logs
         if: always()
         run: |
@@ -96,7 +100,95 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: s19-api-qa-evidence
+          name: s19-rail-repair-evidence
           path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+  baseline:
+    if: github.repository == 'Ahmed77khaled/arena-2-draft-preview'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Ahmed77khaled/arena-2
+          ref: ${{ env.BASE_S19 }}
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Reproduce the baseline overflow in all four Chromium profiles
+        run: |
+          set -euo pipefail
+          test "$(git -C source rev-parse HEAD)" = "$BASE_S19"
+          source tools/server.sh
+          mkdir -p evidence
+          printf '%s\n' "$BASE_S19" > evidence/candidate-sha.txt
+          npm --prefix source ci | tee evidence/npm-ci.log
+          npm --prefix source run build -- --base "$SITE_BASE" | tee evidence/build.log
+          node tools/stage-draft.mjs source/dist "$BASE_S19"
+          npm install --prefix tools --ignore-scripts --no-save playwright-core@1.57.0 pngjs@7.0.0
+          node tools/node_modules/playwright-core/cli.js install --with-deps chromium
+          npm --prefix source run preview -- --host 127.0.0.1 --port 8800 --strictPort --base "$SITE_BASE" > evidence/preview.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          base="http://127.0.0.1:8800${SITE_BASE}"
+          wait_for_preview "$base"
+          if S19_SOURCE_SHA="$BASE_S19" node tools/s19-browser.mjs "$base" evidence/api 2>&1 | tee evidence/api-browser.log; then
+            echo 'Expected strict rail overflow on the original source'
+            exit 1
+          fi
+          jq -e --arg sha "$BASE_S19" '
+            .sourceSha == $sha and (.profiles | length == 4) and
+            all(.profiles[]; (.passed == false) and (.errors == []) and
+              (.initial.takeaway | type == "number") and
+              (.failure | ([scan("api-rail api-stage")] | length == 4)))
+          ' evidence/api/summary.json
+          node tools/s19-rail-diagnostic.mjs "$base" evidence/geometry "$BASE_S19" overflow | tee evidence/geometry.log
+      - name: Remove local runner paths from evidence logs
+        if: always()
+        run: node tools/sanitize.mjs evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s19-rail-baseline-evidence
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+  compare:
+    needs: [baseline, build-and-qa]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: s19-rail-baseline-evidence
+          path: baseline
+      - uses: actions/download-artifact@v4
+        with:
+          name: s19-rail-repair-evidence
+          path: candidate
+      - name: Verify S19 before and after boxes and rendered rail pixels
+        env:
+          SOURCE_SHA: ${{ needs.build-and-qa.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          test "$(cat baseline/candidate-sha.txt)" = "$BASE_S19"
+          test "$(cat candidate/candidate-sha.txt)" = "$SOURCE_SHA"
+          npm install --prefix tools --ignore-scripts --no-save pngjs@7.0.0
+          node tools/s19-rail-compare.mjs baseline/geometry candidate/geometry rail-comparison.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: s19-rail-comparison
+          path: rail-comparison.json
           if-no-files-found: error
           retention-days: 30
