@@ -42,7 +42,7 @@ jobs:
         with:
           repository: Ahmed77khaled/arena-2
           ref: ${{ steps.pin.outputs.sha }}
-          fetch-depth: 2
+          fetch-depth: 3
           path: source
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -54,7 +54,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
-          test "$(git -C source rev-parse HEAD^)" = "$BASE_S18"
+          test "$(git -C source rev-parse HEAD^^)" = "$BASE_S18"
+          test "$(git -C source rev-parse HEAD^)" = "3bba61bfe4be2c14cff284ab80c857d1afc29b64"
+          test "$(git -C source diff --name-only HEAD^ HEAD)" = "src/slides/19-api-integration/styles.css"
           git -C source diff --check "$BASE_S18" HEAD
           git -C source diff --name-only "$BASE_S18" HEAD | tee evidence/source-files.txt
           test -s evidence/source-files.txt
