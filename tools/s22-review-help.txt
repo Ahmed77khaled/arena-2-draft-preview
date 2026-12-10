@@ -1,0 +1,17 @@
+X-IDS S22 — Limitations
+Standalone draft review, slide 22 / 24
+
+Extract the entire ZIP into one directory. Open s22-review.html via a local
+static HTTP server to keep the browser's ES module loading enabled.
+
+From the extracted directory, for example:
+  python -m http.server 8080 --bind 127.0.0.1
+
+Then open:
+  http://127.0.0.1:8080/s22-review.html?mode=projector
+  http://127.0.0.1:8080/s22-review.html?mode=cinematic
+
+R replays the animation. P switches display mode. F toggles fullscreen.
+The operating system's reduced-motion preference settles the scene immediately.
+This bundle contains S22 only. Rebuilt scientific evidence remains pending.
+The candidate-sha.txt file names the exact tested source.
