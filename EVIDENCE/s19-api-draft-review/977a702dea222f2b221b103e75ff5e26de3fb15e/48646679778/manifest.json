@@ -1,0 +1,24 @@
+{
+  "sourceSha": "977a702dea222f2b221b103e75ff5e26de3fb15e",
+  "workflowSha": "2668d1f41338cff8985dbb532cc90f00182d2e2d",
+  "liveUrl": "https://ahmed77khaled.github.io/arena-2-draft-preview/",
+  "runId": 48646679778,
+  "releaseTag": "evidence-s19-api-977a702dea22-48646679778-1",
+  "rebuiltResults": "pending",
+  "archives": [
+    {
+      "name": "s19-draft-review-evidence",
+      "id": 16455768158,
+      "bytes": 26788214,
+      "sha256": "5061d1f925e37cbc516aa3ab80fbcb8c694e01357875620891940c45b44f096e",
+      "expiresUtc": "2027-01-09T21:07:20Z"
+    },
+    {
+      "name": "s19-live-verification",
+      "id": 16456178520,
+      "bytes": 9977012,
+      "sha256": "3f727149158298e9c670c84ccb1b6f7393038d9383c98ac27abb377ad43c854d",
+      "expiresUtc": "2027-01-09T21:10:44Z"
+    }
+  ]
+}
