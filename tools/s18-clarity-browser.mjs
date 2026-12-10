@@ -242,6 +242,8 @@ async function run([name, width, height, mode, reducedMotion]) {
     }
     await record(page);
     await page.keyboard.press("End");
+    await page.locator('.frame[data-slide="limitations"]').waitFor();
+    await page.keyboard.press("ArrowLeft");
     await page.locator('.frame[data-slide="api"]').waitFor();
     await page.keyboard.press("ArrowLeft");
     await page.locator(pane).waitFor({ state:"attached" });

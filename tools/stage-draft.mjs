@@ -23,5 +23,6 @@ await writeFile(join(directory, "draft-source.json"), JSON.stringify({
   kind: "draft-review",
   historicalSlides: [1, 14],
   rebuiltResults: "pending",
-  lastSlide: 19,
+  lastSlide: 22,
+  builtSlides: [...Array.from({length: 19}, (_, i) => i + 1), 22],
 }, null, 2) + "\n");

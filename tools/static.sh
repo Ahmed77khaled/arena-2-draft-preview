@@ -8,3 +8,6 @@ node --test --test-reporter=tap "${required[@]}" | tee "$output/required.log"
 grep -Fxq '# pass 104' "$output/required.log"
 node --test --test-reporter=tap "${required[@]}" "${extras[@]}" | tee "$output/expanded.log"
 grep -Fxq '# pass 113' "$output/expanded.log"
+
+node --test --test-reporter=tap qa/test22.cjs qa/test22-integration.cjs | tee "$output/s22-static.log"
+grep -Fxq '# pass 4' "$output/s22-static.log"

@@ -1,4 +1,4 @@
-name: S19 verified isolated draft review
+name: S22 integrated isolated draft review
 on:
   push:
     branches: [main]
@@ -24,7 +24,7 @@ jobs:
   build-and-qa:
     if: github.repository == 'Ahmed77khaled/arena-2-draft-preview' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 24
     outputs:
       source_sha: ${{ steps.pin.outputs.sha }}
     steps:
@@ -35,7 +35,7 @@ jobs:
         id: pin
         run: |
           sha=$(cat candidate.txt)
-          test "$sha" = "977a702dea222f2b221b103e75ff5e26de3fb15e"
+          test "$sha" = "f3c4cd29aa755d87df867d26ea0a3a8eab17db95"
           [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
           printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
           mkdir -p evidence
@@ -50,22 +50,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Verify exact S19 diff; preserve S01–S18
+      - name: Verify S22 integration scope and preserved earlier artwork
         env:
           SOURCE_SHA: ${{ steps.pin.outputs.sha }}
         run: |
           set -euo pipefail
           test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
-          test "$(git -C source rev-parse HEAD^^^)" = "$BASE_S18"
-          test "$(git -C source rev-parse HEAD^^)" = "3bba61bfe4be2c14cff284ab80c857d1afc29b64"
-          test "$(git -C source rev-parse HEAD^)" = "$BASE_S19"
-          test "$(git -C source diff --name-only HEAD^ HEAD)" = "src/slides/19-api-integration/styles.css"
-          git -C source diff HEAD^ HEAD > evidence/rail-repair.patch
-          git -C source diff --check "$BASE_S18" HEAD
-          git -C source diff --name-only "$BASE_S18" HEAD | tee evidence/source-files.txt
-          test -s evidence/source-files.txt
-          diff -u <(printf '%s\n' qa/test09.cjs qa/test15.cjs qa/test16.cjs qa/test17.cjs qa/test18.cjs qa/test19.cjs qa/testStructure.cjs src/deck.ts src/scene.tsx src/slides.css src/slides/19-api-integration/ApiIntegrationSlide.tsx src/slides/19-api-integration/styles.css | LC_ALL=C sort) \
-            <(LC_ALL=C sort evidence/source-files.txt)
+          test "$(git -C source rev-parse HEAD^)" = "8b992360149475192e0236903d49b7546b7bba4b"
+          test "$(git -C source rev-parse HEAD^^)" = "977a702dea222f2b221b103e75ff5e26de3fb15e"
+          git -C source diff --check HEAD^^ HEAD
+          git -C source diff HEAD^ HEAD > evidence/integration.patch
+          git -C source diff --name-only HEAD^ HEAD | tee evidence/source-files.txt
+          diff -u <(printf '%s\n' qa/test09.cjs qa/test15.cjs qa/test16.cjs qa/test17.cjs qa/test18.cjs qa/test19.cjs qa/test22-integration.cjs qa/testStructure.cjs src/deck.ts src/scene.tsx src/slides.css src/slides/22-limitations/styles.css | LC_ALL=C sort) <(LC_ALL=C sort evidence/source-files.txt)
+          git -C source diff --exit-code HEAD^^ HEAD -- 'src/slides/01-opening' 'src/slides/02-team' 'src/slides/03-introduction' 'src/slides/04-problem' 'src/slides/05-objectives' 'src/slides/06-architecture' 'src/slides/07-dataset' 'src/slides/08-preprocessing' 'src/slides/09-features' 'src/slides/10-imbalance' 'src/slides/11-ml-approach' 'src/slides/12-decision-tree' 'src/slides/13-random-forest' 'src/slides/14-xgboost' 'src/slides/15-model-comparison' 'src/slides/16-confusion-matrix' 'src/slides/17-feature-importance' 'src/slides/18-model-integration' 'src/slides/19-api-integration' 'src/shared'
           cp tools/baseline-s16-results.json evidence/baseline-s16-results.json
       - name: Build and regress the pinned candidate
         env:
@@ -74,6 +71,7 @@ jobs:
           set -euo pipefail
           npm --prefix source ci | tee evidence/npm-ci.log
           npm --prefix source run build -- --base "$SITE_BASE" | tee evidence/build.log
+          (cd source && npm exec -- tsc --noEmit) | tee evidence/typecheck.log
           bash tools/static.sh evidence
           node tools/stage-draft.mjs source/dist "$SOURCE_SHA"
       - name: Run all four real Chromium profiles
@@ -94,6 +92,7 @@ jobs:
           S18_SOURCE_SHA="$S16_SOURCE_SHA" S18_REQUIRE_DRAFT=1 node tools/s18-clarity-browser.mjs "$base" evidence/clarity | tee evidence/clarity-browser.log
           S19_SOURCE_SHA="$S16_SOURCE_SHA" node tools/s19-browser.mjs "$base" evidence/api | tee evidence/api-browser.log
           node tools/s19-rail-diagnostic.mjs "$base" evidence/geometry "$S16_SOURCE_SHA" contained | tee evidence/geometry.log
+          node tools/s22-integrated-browser.mjs "$base" evidence/s22 "$S16_SOURCE_SHA" | tee evidence/s22-browser.log
       - name: Remove local runner paths from evidence logs
         if: always()
         run: |
@@ -101,7 +100,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: s19-draft-review-evidence
+          name: s22-integrated-draft-evidence
           path: evidence/
           if-no-files-found: error
           retention-days: 30
@@ -128,7 +127,7 @@ jobs:
   verify-live:
     needs: [build-and-qa, deploy-draft-only]
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
         with:
@@ -149,20 +148,21 @@ jobs:
           test "${PAGE_URL,,}" = "$expected"
           mkdir -p live-evidence
           curl -fsS --retry 10 --retry-delay 5 --retry-all-errors --max-time 15 "${PAGE_URL}draft-source.json" -o live-evidence/draft-source.json
-          jq -e --arg sha "$S16_SOURCE_SHA" '.sha == $sha and .rebuiltResults == "pending" and .lastSlide == 19' live-evidence/draft-source.json
+          jq -e --arg sha "$S16_SOURCE_SHA" '.sha == $sha and .rebuiltResults == "pending" and .lastSlide == 22 and .builtSlides == ([range(1;20)] + [22])' live-evidence/draft-source.json
           npm install --prefix tools --ignore-scripts --no-save playwright-core@1.57.0 pngjs@7.0.0
           node tools/node_modules/playwright-core/cli.js install --with-deps chromium
           node tools/s16-browser.mjs "$PAGE_URL" live-evidence
           S18_SOURCE_SHA="$S16_SOURCE_SHA" S18_REQUIRE_DRAFT=1 S18_PROFILE=projector-reduced node tools/s18-clarity-browser.mjs "$PAGE_URL" live-evidence/clarity
           S18_SOURCE_SHA="$S16_SOURCE_SHA" S18_REQUIRE_DRAFT=1 S18_PROFILE=projector-normal node tools/s18-clarity-browser.mjs "$PAGE_URL" live-evidence/hinge-normal
           S19_SOURCE_SHA="$S16_SOURCE_SHA" node tools/s19-browser.mjs "$PAGE_URL" live-evidence/api
+          node tools/s22-integrated-browser.mjs "$PAGE_URL" live-evidence/s22 "$S16_SOURCE_SHA"
       - name: Remove local runner paths from evidence logs
         if: always()
         run: node tools/sanitize.mjs live-evidence
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: s19-live-verification
+          name: s22-integrated-live-verification
           path: live-evidence/
           if-no-files-found: warn
           retention-days: 30

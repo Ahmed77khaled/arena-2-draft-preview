@@ -86,6 +86,8 @@ try {
       });
 
       await page.keyboard.press("End");
+      await page.locator('.frame[data-slide="limitations"]').waitFor();
+      await page.keyboard.press("ArrowLeft");
       await page.locator('.api-canvas[data-active="true"]').waitFor({ state: "attached" });
       if (reducedMotion === "no-preference") {
         for (const index of [0, 2, 3, 1]) {

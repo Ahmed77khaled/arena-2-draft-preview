@@ -65,6 +65,8 @@ async function check([width, height, mode, reducedMotion]) {
     await waitSlide("team");
     await page.locator(".supervision-bridge").waitFor({ state: "detached", timeout: 25000 });
     await page.keyboard.press("End");
+    await waitSlide("limitations");
+    await page.keyboard.press("ArrowLeft");
     await waitSlide("api");
     await page.keyboard.press("ArrowLeft");
     await waitSlide("integration");
