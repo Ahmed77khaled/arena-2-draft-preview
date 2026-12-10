@@ -1,4 +1,4 @@
-name: S16 isolated draft review
+name: S17 isolated draft review
 on:
   push:
     branches: [main]
@@ -17,7 +17,7 @@ concurrency:
 
 env:
   SITE_BASE: /arena-2-draft-preview/
-  ORIGINAL_S16: 79a44c275a7ecbfa279d779f4d852df0198a28b9
+  ORIGINAL_S16: cf4852d8cf1b3c264888224ac0c10636132137cd
 
 jobs:
   build-and-qa:
@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Verify the application diff is confined to S16
+      - name: Verify the exact S17 draft diff; preserve S01–S16 components
         env:
           SOURCE_SHA: ${{ steps.pin.outputs.sha }}
         run: |
@@ -58,7 +58,11 @@ jobs:
           git -C source diff --check "$ORIGINAL_S16" HEAD
           git -C source diff --name-only "$ORIGINAL_S16" HEAD | tee evidence/source-files.txt
           test -s evidence/source-files.txt
-          if grep -v '^src/slides/16-confusion-matrix/' evidence/source-files.txt; then exit 1; fi
+          diff -u <(printf '%s\n' \
+            .github/workflows/s15-draft-qa.yml qa/test09.cjs qa/test15.cjs qa/test16.cjs qa/test17.cjs qa/testStructure.cjs \
+            src/deck.ts src/scene.tsx src/shared/data/projectResults.ts src/slides.css \
+            src/slides/17-feature-importance/FeatureImportanceSlide.tsx src/slides/17-feature-importance/styles.css | LC_ALL=C sort) \
+            <(LC_ALL=C sort evidence/source-files.txt)
           cp tools/baseline-s16-results.json evidence/baseline-s16-results.json
       - name: Build and regress the pinned candidate
         env:
@@ -91,7 +95,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: s16-draft-review-evidence
+          name: s17-draft-review-evidence
           path: evidence/
           if-no-files-found: error
           retention-days: 30
@@ -139,7 +143,7 @@ jobs:
           test "${PAGE_URL,,}" = "$expected"
           mkdir -p live-evidence
           curl -fsS --retry 10 --retry-delay 5 --retry-all-errors --max-time 15 "${PAGE_URL}draft-source.json" -o live-evidence/draft-source.json
-          jq -e --arg sha "$S16_SOURCE_SHA" '.sha == $sha and .rebuiltResults == "pending" and .lastSlide == 16' live-evidence/draft-source.json
+          jq -e --arg sha "$S16_SOURCE_SHA" '.sha == $sha and .rebuiltResults == "pending" and .lastSlide == 17' live-evidence/draft-source.json
           npm install --prefix tools --ignore-scripts --no-save playwright-core@1.57.0
           node tools/node_modules/playwright-core/cli.js install --with-deps chromium
           node tools/s16-browser.mjs "$PAGE_URL" live-evidence
@@ -149,7 +153,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: s16-live-verification
+          name: s17-live-verification
           path: live-evidence/
           if-no-files-found: warn
           retention-days: 30

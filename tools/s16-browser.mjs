@@ -65,6 +65,8 @@ async function check([width, height, mode, reducedMotion]) {
     await waitSlide("team");
     await page.locator(".supervision-bridge").waitFor({ state: "detached", timeout: 25000 });
     await page.keyboard.press("End");
+    await waitSlide("importance");
+    await page.keyboard.press("ArrowLeft");
     await waitSlide("confusion");
     if (reducedMotion === "no-preference") {
       await page.waitForFunction(() => {
@@ -135,7 +137,7 @@ async function check([width, height, mode, reducedMotion]) {
       && (!i || c.top > items[i - 1].bottom)), "right cards contained and separated"));
     checkStage(() => assert.ok(data.plot.left >= data.matrix.left && data.plot.right <= data.matrix.right
       && Math.abs(data.plot.width - data.plot.height) < 1, "matrix placeholder stays square within its column"));
-    assert.ok(await page.locator(active).getByRole("button", { name: "Next slide" }).isDisabled());
+    assert.ok(await page.locator(active).getByRole("button", { name: "Next slide" }).isEnabled());
 
     await page.keyboard.press("ArrowLeft");
     await waitSlide("comparison");
@@ -186,6 +188,48 @@ async function check([width, height, mode, reducedMotion]) {
     await page.keyboard.press("f");
     await page.waitForFunction(() => !document.fullscreenElement);
     assert.equal(await frame.getAttribute("data-slide"), "confusion");
+    await page.keyboard.press("ArrowRight");
+    await waitSlide("importance");
+    const early17 = await page.locator(active + " .fi-take").evaluate(el=>+getComputedStyle(el).opacity);
+    assert.ok(reducedMotion==="reduce"?early17>.95:early17<.2,"S17 initial animation state");
+    await settle(".fi-stage");
+    const fi=await page.locator(active).evaluate(slide=>{
+      const find=s=>slide.querySelector(s);
+      const box=e=>{const {left,right,top,bottom,width,height}=e.getBoundingClientRect();return {left,right,top,bottom,width,height}};
+      const chart=box(find(".fi-chart")),notes=box(find(".fi-notes")),footer=box(find(".deck-bar")),body=box(find(".fi-body")),frame=box(document.querySelector(".frame"));
+      const rows=[...slide.querySelectorAll(".fi-row")].map(box);
+      return {chart,notes,footer,body,frame,rows,clearance:footer.top-Math.max(chart.bottom,notes.bottom),gap:notes.left-chart.right,
+        number:find("time").textContent.trim(),status:find(".fi-status").textContent,
+        scores:[...slide.querySelectorAll(".fi-score")].map(e=>e.textContent.trim()),
+        names:[...slide.querySelectorAll(".fi-row-title strong")].map(e=>e.textContent.trim()),
+        bars:slide.querySelectorAll(".fi-bar").length,
+        overflow:[...slide.querySelectorAll(".fi-context,.fi-row-title,.fi-row,.fi-axis,.fi-note,.fi-take")].filter(e=>e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1).map(e=>e.textContent),
+        scroll:[document.documentElement.scrollWidth-innerWidth,document.documentElement.scrollHeight-innerHeight]};
+    });
+    report.s17=fi;
+    await shot("s17-final");
+    assert.match(fi.number,/17\s*\/\s*24/);
+    assert.match(fi.status,/DRAFT.*DATA PENDING/);
+    assert.deepEqual(fi.scores,Array(4).fill("Pending"));
+    assert.deepEqual(fi.names,Array(4).fill("Feature pending"));
+    assert.equal(fi.bars,0);
+    assert.ok(fi.clearance>1&&fi.gap>1,"S17 columns and footer clearance");
+    assert.ok(fi.body.left>=fi.frame.left&&fi.body.right<=fi.frame.right&&fi.body.bottom<fi.footer.top,"S17 contained");
+    assert.ok(fi.rows.every((r,i,a)=>r.left>=fi.chart.left-1&&r.right<=fi.chart.right+1&&(!i||r.top>a[i-1].bottom)),"ranking rows separated");
+    assert.deepEqual(fi.overflow,[]);
+    assert.ok(fi.scroll.every(v=>v<=1));
+    assert.ok(await page.locator(active).getByRole("button",{name:"Next slide"}).isDisabled());
+    await page.keyboard.press("ArrowLeft");await waitSlide("confusion");
+    await page.keyboard.press("ArrowRight");await waitSlide("importance");
+    report.s17ReplayOpacity=await page.locator(active+" .fi-take").evaluate(el=>+getComputedStyle(el).opacity);
+    assert.ok(reducedMotion==="reduce"?report.s17ReplayOpacity>.95:report.s17ReplayOpacity<.2);
+    await settle(".fi-stage");await shot("s17-replay");
+    assert.ok(await page.evaluate(el=>el===document.querySelector(".network-mesh"),mesh));
+    await page.keyboard.press("f");
+    await page.waitForFunction(()=>document.fullscreenElement?.classList.contains("screen"));
+    if(requireDraft) await page.waitForFunction(()=>document.fullscreenElement?.contains(document.getElementById("draft-review-notice")));
+    await shot("s17-fullscreen");
+    await page.keyboard.press("f");await page.waitForFunction(()=>!document.fullscreenElement);
     assert.deepEqual(errors, []);
   } catch (error) {
     failures.push(error.message);
@@ -200,10 +244,10 @@ try {
   const results = [];
   for (const profile of profiles) results.push(await check(profile));
   const report = { sourceSha, chromium: browser.version(), profiles: results };
-  await writeFile(join(output, "s16-results.json"), JSON.stringify(report, null, 2) + "\n");
+  await writeFile(join(output, "s17-results.json"), JSON.stringify(report, null, 2) + "\n");
   for (const result of results) console.log(JSON.stringify({
     name: result.name, passed: result.passed, clearance: result.s16?.footerClearance,
-    gap: result.s16?.columnGap, errors: result.errors, failures: result.failures,
+    gap: result.s16?.columnGap, s17Clearance: result.s17?.clearance, s17Gap: result.s17?.gap, errors: result.errors, failures: result.failures,
   }));
   assert.ok(results.every((result) => result.passed), "all selected browser profiles pass");
 } finally {

@@ -23,5 +23,5 @@ await writeFile(join(directory, "draft-source.json"), JSON.stringify({
   kind: "draft-review",
   historicalSlides: [1, 14],
   rebuiltResults: "pending",
-  lastSlide: 16,
+  lastSlide: 17,
 }, null, 2) + "\n");
