@@ -241,59 +241,10 @@ async function check([width, height, mode, reducedMotion]) {
     if(requireDraft) await page.waitForFunction(()=>document.fullscreenElement?.contains(document.getElementById("draft-review-notice")));
     await shot("s17-fullscreen");
     await page.keyboard.press("f");await page.waitForFunction(()=>!document.fullscreenElement);
-    await page.keyboard.press("ArrowRight");
-    await waitSlide("integration");
-    const early18=await page.locator(active+" .mi-take").evaluate(el=>+getComputedStyle(el).opacity);
-    assert.ok(reducedMotion==="reduce"?early18>.95:early18<.2,"S18 initial reveal");
-    if(reducedMotion==="no-preference"){
-      await page.waitForFunction(()=>{const s=document.querySelector('.slide[data-active="true"]');return +getComputedStyle(s.querySelector(".mi-package")).opacity>.8&&+getComputedStyle(s.querySelector(".mi-runtime")).opacity<.1;});
-      await shot("s18-package-reveal");
-    }
-    const settle18=async()=>{
-      await settle(".mi-stage");
-      await page.waitForFunction(()=>{const s=document.querySelector('.slide[data-active="true"] .mi-slide');if(!s)return false;for(let e=s;e;e=e.parentElement){const c=getComputedStyle(e);if(c.display==="none"||c.visibility!=="visible"||+c.opacity<.99)return false;}return true;});
-      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-    };
-    await settle18();
-    const mi=await page.locator(active).evaluate(slide=>{
-      const find=s=>slide.querySelector(s);
-      const box=e=>{const {left,right,top,bottom,width,height}=e.getBoundingClientRect();return {left,right,top,bottom,width,height}};
-      const body=box(find(".mi-body")),main=box(find(".mi-main")),footer=box(find(".deck-bar")),frame=box(document.querySelector(".frame"));
-      const blocks=[...slide.querySelectorAll(".mi-domain,.mi-package")].map(box);
-      const checks=[...slide.querySelectorAll(".mi-check")].map(box);
-      const take=box(find(".mi-take")),checkRow=box(find(".mi-checks"));
-      return {body,main,footer,frame,blocks,checks,take,checkRow,clearance:footer.top-take.bottom,
-        status:find(".mi-status").textContent,number:find("time").textContent.trim(),
-        verified:find(".mi-slide").dataset.verified,
-        pending:[...slide.querySelectorAll(".mi-check-status")].map(e=>e.textContent.trim()),
-        runtime:find(".mi-runtime p").textContent,model:find(".mi-training p").textContent,
-        packets:[...slide.querySelectorAll(".mi-packet")].map(e=>+getComputedStyle(e).opacity),
-        overflow:[...slide.querySelectorAll(".mi-domain,.mi-package,.mi-check,.mi-take,.mi-context")].filter(e=>e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1).map(e=>e.textContent),
-        scroll:[document.documentElement.scrollWidth-innerWidth,document.documentElement.scrollHeight-innerHeight]};
-    });
-    report.s18=mi;
-    await shot("s18-final");
-    assert.match(mi.number,/18\s*\/\s*24/);assert.match(mi.status,/DRAFT.*EVIDENCE PENDING/);
-    assert.equal(mi.verified,"false");assert.deepEqual(mi.pending,Array(3).fill("Pending"));
-    assert.equal(mi.runtime,"Loading verification pending");assert.equal(mi.model,"Model selection pending");
-    assert.ok(mi.packets.every(v=>v<.01),"finite packets settle");
-    assert.ok(mi.clearance>1&&mi.body.bottom<mi.footer.top,"S18 footer clearance");
-    assert.ok(mi.blocks.length===3&&mi.blocks[1].width>mi.blocks[0].width&&mi.blocks[1].width>mi.blocks[2].width,"central package dominates");
-    assert.ok(mi.blocks.every((b,i,a)=>b.left>=mi.main.left-1&&b.right<=mi.main.right+1&&b.top>=mi.main.top-1&&b.bottom<=mi.main.bottom+1&&(!i||b.left>a[i-1].right)),"three blocks contained and separated");
-    assert.ok(mi.checkRow.top>=mi.main.bottom&&mi.take.top>=mi.checkRow.bottom,"checkpoints and handoff separated");
-    assert.ok(mi.checks.every((b,i,a)=>!i||b.left>a[i-1].right),"checkpoints separated");
-    assert.deepEqual(mi.overflow,[]);assert.ok(mi.scroll.every(v=>v<=1));
-    assert.ok(await page.locator(active).getByRole("button",{name:"Next slide"}).isDisabled());
-    await page.keyboard.press("ArrowLeft");await waitSlide("importance");
+    // Dedicated S18 clarity runner verifies the revised scene and its rendered pixels.
+    // This runner retains the existing S15–S17 regressions without obsolete S18 selectors.
     await page.keyboard.press("ArrowRight");await waitSlide("integration");
-    report.s18ReplayOpacity=await page.locator(active+" .mi-take").evaluate(el=>+getComputedStyle(el).opacity);
-    assert.ok(reducedMotion==="reduce"?report.s18ReplayOpacity>.95:report.s18ReplayOpacity<.2);
-    await settle18();await shot("s18-replay");
-    assert.ok(await page.evaluate(el=>el===document.querySelector(".network-mesh"),mesh));
-    await page.keyboard.press("f");await page.waitForFunction(()=>document.fullscreenElement?.classList.contains("screen"));
-    if(requireDraft)await page.waitForFunction(()=>document.fullscreenElement?.contains(document.getElementById("draft-review-notice")));
-    await settle18();await shot("s18-fullscreen");
-    await page.keyboard.press("f");await page.waitForFunction(()=>!document.fullscreenElement);
+    assert.ok(await page.locator(active).getByRole("button",{name:"Next slide"}).isDisabled());
     assert.deepEqual(errors, []);
   } catch (error) {
     failures.push(error.message);
@@ -308,10 +259,10 @@ try {
   const results = [];
   for (const profile of profiles) results.push(await check(profile));
   const report = { sourceSha, chromium: browser.version(), profiles: results };
-  await writeFile(join(output, "s18-results.json"), JSON.stringify(report, null, 2) + "\n");
+  await writeFile(join(output, "s15-s17-results.json"), JSON.stringify(report, null, 2) + "\n");
   for (const result of results) console.log(JSON.stringify({
     name: result.name, passed: result.passed, clearance: result.s16?.footerClearance,
-    gap: result.s16?.columnGap, s17Clearance: result.s17?.clearance, s17Gap: result.s17?.gap, s18Clearance: result.s18?.clearance, errors: result.errors, failures: result.failures,
+    gap: result.s16?.columnGap, s17Clearance: result.s17?.clearance, s17Gap: result.s17?.gap, errors: result.errors, failures: result.failures,
   }));
   assert.ok(results.every((result) => result.passed), "all selected browser profiles pass");
 } finally {

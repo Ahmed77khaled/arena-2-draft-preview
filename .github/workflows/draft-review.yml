@@ -1,4 +1,4 @@
-name: S18 hybrid B+C isolated draft review
+name: S18 clarity isolated draft review
 on:
   push:
     branches: [main]
@@ -17,7 +17,7 @@ concurrency:
 
 env:
   SITE_BASE: /arena-2-draft-preview/
-  BASE_S17: 44ee44adc49283b0a08ef391847aa2bd1d967f83
+  BASE_S18: 97a88e203ad8576de77821bea73d63ea54263257
 
 jobs:
   build-and-qa:
@@ -48,17 +48,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Verify exact S18 draft diff; preserve S01–S17 components
+      - name: Verify exact reviewed S18 clarity diff; preserve S01–S17
         env:
           SOURCE_SHA: ${{ steps.pin.outputs.sha }}
         run: |
           set -euo pipefail
           test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
-          test "$(git -C source rev-parse HEAD^)" = "$BASE_S17"
-          git -C source diff --check "$BASE_S17" HEAD
-          git -C source diff --name-only "$BASE_S17" HEAD | tee evidence/source-files.txt
+          test "$(git -C source rev-parse HEAD^)" = "$BASE_S18"
+          git -C source diff --check "$BASE_S18" HEAD
+          git -C source diff --name-only "$BASE_S18" HEAD | tee evidence/source-files.txt
           test -s evidence/source-files.txt
-          diff -u <(printf '%s\n' .github/workflows/s15-draft-qa.yml qa/test09.cjs qa/test15.cjs qa/test16.cjs qa/test17.cjs qa/test18.cjs qa/testStructure.cjs src/deck.ts src/scene.tsx src/shared/data/projectResults.ts src/slides.css src/slides/18-model-integration/ModelIntegrationSlide.tsx src/slides/18-model-integration/styles.css | LC_ALL=C sort) \
+          diff -u <(printf '%s\n' qa/test18.cjs src/slides/18-model-integration/ModelIntegrationSlide.tsx src/slides/18-model-integration/styles.css | LC_ALL=C sort) \
             <(LC_ALL=C sort evidence/source-files.txt)
           cp tools/baseline-s16-results.json evidence/baseline-s16-results.json
       - name: Build and regress the pinned candidate
@@ -77,7 +77,7 @@ jobs:
         run: |
           set -euo pipefail
           source tools/server.sh
-          npm install --prefix tools --ignore-scripts --no-save playwright-core@1.57.0
+          npm install --prefix tools --ignore-scripts --no-save playwright-core@1.57.0 pngjs@7.0.0
           node tools/node_modules/playwright-core/cli.js install --with-deps chromium
           npm --prefix source run preview -- --host 127.0.0.1 --port 8800 --strictPort --base "$SITE_BASE" > evidence/preview.log 2>&1 &
           server=$!
@@ -85,6 +85,7 @@ jobs:
           base="http://127.0.0.1:8800${SITE_BASE}"
           wait_for_preview "$base"
           node tools/s16-browser.mjs "$base" evidence | tee evidence/browser.log
+          S18_SOURCE_SHA="$S16_SOURCE_SHA" S18_REQUIRE_DRAFT=1 node tools/s18-clarity-browser.mjs "$base" evidence/clarity | tee evidence/clarity-browser.log
       - name: Remove local runner paths from evidence logs
         if: always()
         run: |
@@ -92,7 +93,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: s18-draft-review-evidence
+          name: s18-clarity-draft-evidence
           path: evidence/
           if-no-files-found: error
           retention-days: 30
@@ -141,16 +142,17 @@ jobs:
           mkdir -p live-evidence
           curl -fsS --retry 10 --retry-delay 5 --retry-all-errors --max-time 15 "${PAGE_URL}draft-source.json" -o live-evidence/draft-source.json
           jq -e --arg sha "$S16_SOURCE_SHA" '.sha == $sha and .rebuiltResults == "pending" and .lastSlide == 18' live-evidence/draft-source.json
-          npm install --prefix tools --ignore-scripts --no-save playwright-core@1.57.0
+          npm install --prefix tools --ignore-scripts --no-save playwright-core@1.57.0 pngjs@7.0.0
           node tools/node_modules/playwright-core/cli.js install --with-deps chromium
           node tools/s16-browser.mjs "$PAGE_URL" live-evidence
+          S18_SOURCE_SHA="$S16_SOURCE_SHA" S18_REQUIRE_DRAFT=1 S18_PROFILE=projector-reduced node tools/s18-clarity-browser.mjs "$PAGE_URL" live-evidence/clarity
       - name: Remove local runner paths from evidence logs
         if: always()
         run: node tools/sanitize.mjs live-evidence
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: s18-live-verification
+          name: s18-clarity-live-verification
           path: live-evidence/
           if-no-files-found: warn
           retention-days: 30

@@ -7,3 +7,5 @@ The application source lives in `Ahmed77khaled/arena-2`. This repository supplie
 S17 hybrid B+C: approved illustrative network-to-analysis flow into a large ranking; no fabricated bars in pending mode.
 
 S18 hybrid B+C: schematic model package handoff, with all current compatibility evidence pending.
+
+S18 narrative clarity: exact approved Codex candidate, isolated review only. Existing S15–S17 regressions plus dedicated S18 pixel verification.

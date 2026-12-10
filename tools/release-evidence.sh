@@ -4,11 +4,11 @@ set -euo pipefail
 repo=Ahmed77khaled/arena-2-draft-preview
 test "$GITHUB_REPOSITORY" = "$repo"
 [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
-tag="evidence-s18-${SOURCE_SHA:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+tag="evidence-s18-clarity-${SOURCE_SHA:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
 directory=$(mktemp -d)
 gh api "repos/$repo/actions/runs/$GITHUB_RUN_ID/artifacts" > "$directory/artifacts.json"
 printf '[]\n' > "$directory/verified.json"
-packages=(s18-draft-review-evidence s18-live-verification)
+packages=(s18-clarity-draft-evidence s18-clarity-live-verification)
 assets=()
 for name in "${packages[@]}"; do
   entry=$(jq -ce --arg name "$name" '.artifacts | map(select(.name == $name and .expired == false)) | max_by(.created_at)' "$directory/artifacts.json")
@@ -20,7 +20,7 @@ for name in "${packages[@]}"; do
   test "$size" = "$(jq -r .size_in_bytes <<< "$entry")"
   test "sha256:$digest" = "$(jq -r .digest <<< "$entry")"
   unzip -tq "$file" >/dev/null
-  if [[ "$name" == s18-draft-review-evidence ]]; then
+  if [[ "$name" == s18-clarity-draft-evidence ]]; then
     test "$(unzip -p "$file" candidate-sha.txt)" = "$SOURCE_SHA"
   else
     test "$(unzip -p "$file" draft-source.json | jq -r .sha)" = "$SOURCE_SHA"
@@ -42,7 +42,7 @@ else
 fi
 git -C "$scratch" config user.name github-actions
 git -C "$scratch" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-path="EVIDENCE/s18-draft-review/$SOURCE_SHA/$GITHUB_RUN_ID"
+path="EVIDENCE/s18-clarity-draft-review/$SOURCE_SHA/$GITHUB_RUN_ID"
 mkdir -p "$scratch/$path"
 jq -n --arg sourceSha "$SOURCE_SHA" --arg workflowSha "$GITHUB_SHA" --arg liveUrl "$PAGE_URL" \
   --arg tag "$tag" --arg runId "$GITHUB_RUN_ID" --arg plannedStatus "pending" \
@@ -51,7 +51,7 @@ jq -n --arg sourceSha "$SOURCE_SHA" --arg workflowSha "$GITHUB_SHA" --arg liveUr
   > "$scratch/$path/manifest.json"
 git -C "$scratch" add -- "$path/manifest.json"
 git -C "$scratch" diff --cached --check
-git -C "$scratch" commit -m 'Record verified S18 browser and live-review archive digests'
+git -C "$scratch" commit -m 'Record verified S18 clarity browser and live-review archive digests'
 evidence_sha=$(git -C "$scratch" rev-parse HEAD)
 git -C "$scratch" tag "$tag" "$evidence_sha"
 git -C "$scratch" push --atomic origin "$evidence_sha:refs/heads/$branch" "refs/tags/$tag"
