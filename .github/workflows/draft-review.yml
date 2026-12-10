@@ -1,0 +1,171 @@
+name: S16 isolated draft review
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'candidate.txt'
+      - 'tools/**'
+      - '.github/workflows/draft-review.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: isolated-draft-review
+  cancel-in-progress: false
+
+env:
+  SITE_BASE: /arena-2-draft-preview/
+  ORIGINAL_S16: 79a44c275a7ecbfa279d779f4d852df0198a28b9
+
+jobs:
+  build-and-qa:
+    if: github.repository == 'Ahmed77khaled/arena-2-draft-preview'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    outputs:
+      source_sha: ${{ steps.pin.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pin tested application source
+        id: pin
+        run: |
+          sha=$(cat candidate.txt)
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
+          mkdir -p evidence
+          printf '%s\n' "$sha" > evidence/candidate-sha.txt
+      - uses: actions/checkout@v4
+        with:
+          repository: Ahmed77khaled/arena-2
+          ref: ${{ steps.pin.outputs.sha }}
+          fetch-depth: 2
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify the application diff is confined to S16
+        env:
+          SOURCE_SHA: ${{ steps.pin.outputs.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git -C source rev-parse HEAD^)" = "$ORIGINAL_S16"
+          git -C source diff --check "$ORIGINAL_S16" HEAD
+          git -C source diff --name-only "$ORIGINAL_S16" HEAD | tee evidence/source-files.txt
+          test -s evidence/source-files.txt
+          if grep -v '^src/slides/16-confusion-matrix/' evidence/source-files.txt; then exit 1; fi
+          cp tools/baseline-s16-results.json evidence/baseline-s16-results.json
+      - name: Build and regress the pinned candidate
+        env:
+          SOURCE_SHA: ${{ steps.pin.outputs.sha }}
+        run: |
+          set -euo pipefail
+          npm --prefix source ci | tee evidence/npm-ci.log
+          npm --prefix source run build -- --base "$SITE_BASE" | tee evidence/build.log
+          bash tools/static.sh evidence
+          node tools/stage-draft.mjs source/dist "$SOURCE_SHA"
+      - name: Run all four real Chromium profiles
+        env:
+          S16_SOURCE_SHA: ${{ steps.pin.outputs.sha }}
+          S16_REQUIRE_DRAFT: '1'
+        run: |
+          set -euo pipefail
+          source tools/server.sh
+          npm install --prefix tools --ignore-scripts --no-save playwright-core@1.57.0
+          node tools/node_modules/playwright-core/cli.js install --with-deps chromium
+          npm --prefix source run preview -- --host 127.0.0.1 --port 8800 --strictPort --base "$SITE_BASE" > evidence/preview.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          base="http://127.0.0.1:8800${SITE_BASE}"
+          wait_for_preview "$base"
+          node tools/s16-browser.mjs "$base" evidence | tee evidence/browser.log
+      - name: Remove local runner paths from evidence logs
+        if: always()
+        run: |
+          node tools/sanitize.mjs evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s16-draft-review-evidence
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: source/dist
+
+  deploy-draft-only:
+    if: github.repository == 'Ahmed77khaled/arena-2-draft-preview'
+    needs: build-and-qa
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v4
+
+  verify-live:
+    needs: [build-and-qa, deploy-draft-only]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify the live URL, exact SHA, assets and navigation
+        env:
+          PAGE_URL: ${{ needs.deploy-draft-only.outputs.page_url }}
+          S16_SOURCE_SHA: ${{ needs.build-and-qa.outputs.source_sha }}
+          S16_REQUIRE_DRAFT: '1'
+          S16_PROFILE: '1440-810-projector-reduce'
+        run: |
+          set -euo pipefail
+          expected="https://ahmed77khaled.github.io${SITE_BASE}"
+          PAGE_URL="${PAGE_URL%/}/"
+          test "${PAGE_URL,,}" = "$expected"
+          mkdir -p live-evidence
+          curl -fsS --retry 10 --retry-delay 5 --retry-all-errors --max-time 15 "${PAGE_URL}draft-source.json" -o live-evidence/draft-source.json
+          jq -e --arg sha "$S16_SOURCE_SHA" '.sha == $sha and .rebuiltResults == "pending" and .lastSlide == 16' live-evidence/draft-source.json
+          npm install --prefix tools --ignore-scripts --no-save playwright-core@1.57.0
+          node tools/node_modules/playwright-core/cli.js install --with-deps chromium
+          node tools/s16-browser.mjs "$PAGE_URL" live-evidence
+      - name: Remove local runner paths from evidence logs
+        if: always()
+        run: node tools/sanitize.mjs live-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s16-live-verification
+          path: live-evidence/
+          if-no-files-found: warn
+          retention-days: 30
+
+  archive-evidence:
+    needs: [build-and-qa, deploy-draft-only, verify-live]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preserve both verified archives on the evidence-only prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ needs.build-and-qa.outputs.source_sha }}
+          PAGE_URL: ${{ needs.deploy-draft-only.outputs.page_url }}
+        run: bash tools/release-evidence.sh

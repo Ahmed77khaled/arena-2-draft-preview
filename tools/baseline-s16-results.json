@@ -1,0 +1,714 @@
+{
+  "sourceSha": "79a44c275a7ecbfa279d779f4d852df0198a28b9",
+  "chromium": "143.0.7499.4",
+  "profiles": [
+    {
+      "name": "1440-810-projector-no-preference",
+      "width": 1440,
+      "height": 810,
+      "mode": "projector",
+      "reducedMotion": "no-preference",
+      "errors": [],
+      "failures": [
+        "content/footer collision",
+        "legend/cards have positive footer clearance",
+        "analysis cards stay in a separate right column"
+      ],
+      "s16": {
+        "status": "DRAFT · DATA PENDING",
+        "pending": "Matrix pending",
+        "grid": 0,
+        "pendingCards": [
+          "Pending verified counts",
+          "Pending per-class results"
+        ],
+        "correctAxisLabels": true,
+        "number": "16 / 24",
+        "layout": {
+          "analysisTag": "ASIDE",
+          "analysisPosition": "absolute",
+          "analysisOffset": "81.7344px",
+          "gridColumns": "613.453px 613.453px"
+        },
+        "matrix": {
+          "left": 86.390625,
+          "right": 699.84375,
+          "top": 234.890625,
+          "bottom": 712.8125,
+          "width": 613.453125,
+          "height": 477.921875
+        },
+        "analysis": {
+          "left": 168.125,
+          "right": 652.328125,
+          "top": 286.5,
+          "bottom": 635.390625,
+          "width": 484.203125,
+          "height": 348.890625
+        },
+        "cards": [
+          {
+            "left": 168.125,
+            "right": 652.328125,
+            "top": 286.5,
+            "bottom": 383.84375,
+            "width": 484.203125,
+            "height": 97.34375
+          },
+          {
+            "left": 261.421875,
+            "right": 559.03125,
+            "top": 394.640625,
+            "bottom": 469.875,
+            "width": 297.609375,
+            "height": 75.234375
+          },
+          {
+            "left": 207.296875,
+            "right": 613.15625,
+            "top": 480.671875,
+            "bottom": 555.90625,
+            "width": 405.859375,
+            "height": 75.234375
+          },
+          {
+            "left": 207.546875,
+            "right": 612.90625,
+            "top": 566.703125,
+            "bottom": 635.390625,
+            "width": 405.359375,
+            "height": 68.6875
+          }
+        ],
+        "legend": {
+          "left": 86.390625,
+          "right": 699.84375,
+          "top": 696.4375,
+          "bottom": 712.8125,
+          "width": 613.453125,
+          "height": 16.375
+        },
+        "content": {
+          "left": 86.390625,
+          "right": 1353.609375,
+          "top": 234.890625,
+          "bottom": 712.8125,
+          "width": 1267.21875,
+          "height": 477.921875
+        },
+        "footer": {
+          "left": 59.03125,
+          "right": 1380.96875,
+          "top": 712.625,
+          "bottom": 771.9375,
+          "width": 1321.9375,
+          "height": 59.3125
+        },
+        "frame": {
+          "left": 0,
+          "right": 1440,
+          "top": 0,
+          "bottom": 810,
+          "width": 1440,
+          "height": 810
+        },
+        "plot": {
+          "left": 213.28125,
+          "right": 600.3125,
+          "top": 294.296875,
+          "bottom": 681.328125,
+          "width": 387.03125,
+          "height": 387.03125
+        },
+        "footerClearance": -0.1875,
+        "legendClearance": -0.1875,
+        "cardClearance": 77.234375,
+        "columnGap": -531.71875,
+        "overflow": [],
+        "scroll": [
+          0,
+          0
+        ]
+      },
+      "s15": {
+        "cells": [
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending"
+        ],
+        "leaders": 0,
+        "status": "DRAFT · RESULTS PENDING",
+        "number": "15 / 24",
+        "table": [
+          86.390625,
+          284.875,
+          1267.21875,
+          238.203125
+        ],
+        "content": [
+          86.390625,
+          234.890625,
+          1267.21875,
+          377.4375
+        ],
+        "footer": [
+          59.03125,
+          712.625,
+          1321.9375,
+          59.3125
+        ]
+      },
+      "replayOpacity": 0,
+      "modeSwitch": [
+        "projector",
+        "cinematic",
+        "projector"
+      ],
+      "fullscreenViewport": [
+        1440,
+        810
+      ],
+      "passed": false
+    },
+    {
+      "name": "1280-720-cinematic-no-preference",
+      "width": 1280,
+      "height": 720,
+      "mode": "cinematic",
+      "reducedMotion": "no-preference",
+      "errors": [],
+      "failures": [
+        "content/footer collision",
+        "legend/cards have positive footer clearance",
+        "analysis cards stay in a separate right column"
+      ],
+      "s16": {
+        "status": "DRAFT · DATA PENDING",
+        "pending": "Matrix pending",
+        "grid": 0,
+        "pendingCards": [
+          "Pending verified counts",
+          "Pending per-class results"
+        ],
+        "correctAxisLabels": true,
+        "number": "16 / 24",
+        "layout": {
+          "analysisTag": "ASIDE",
+          "analysisPosition": "absolute",
+          "analysisOffset": "72.6406px",
+          "gridColumns": "545.281px 545.297px"
+        },
+        "matrix": {
+          "left": 76.796875,
+          "right": 622.078125,
+          "top": 208.796875,
+          "bottom": 633.609375,
+          "width": 545.28125,
+          "height": 424.8125
+        },
+        "analysis": {
+          "left": 149.4375,
+          "right": 580.296875,
+          "top": 254.71875,
+          "bottom": 564.796875,
+          "width": 430.859375,
+          "height": 310.078125
+        },
+        "cards": [
+          {
+            "left": 149.4375,
+            "right": 580.296875,
+            "top": 254.71875,
+            "bottom": 341.234375,
+            "width": 430.859375,
+            "height": 86.515625
+          },
+          {
+            "left": 232.46875,
+            "right": 497.265625,
+            "top": 350.828125,
+            "bottom": 417.6875,
+            "width": 264.796875,
+            "height": 66.859375
+          },
+          {
+            "left": 184.359375,
+            "right": 545.375,
+            "top": 427.28125,
+            "bottom": 494.140625,
+            "width": 361.015625,
+            "height": 66.859375
+          },
+          {
+            "left": 184.578125,
+            "right": 545.140625,
+            "top": 503.734375,
+            "bottom": 564.796875,
+            "width": 360.5625,
+            "height": 61.0625
+          }
+        ],
+        "legend": {
+          "left": 76.796875,
+          "right": 622.078125,
+          "top": 619.046875,
+          "bottom": 633.609375,
+          "width": 545.28125,
+          "height": 14.5625
+        },
+        "content": {
+          "left": 76.796875,
+          "right": 1203.203125,
+          "top": 208.796875,
+          "bottom": 633.609375,
+          "width": 1126.40625,
+          "height": 424.8125
+        },
+        "footer": {
+          "left": 52.46875,
+          "right": 1227.53125,
+          "top": 633.34375,
+          "bottom": 686.171875,
+          "width": 1175.0625,
+          "height": 52.828125
+        },
+        "frame": {
+          "left": 0,
+          "right": 1280,
+          "top": 0,
+          "bottom": 720,
+          "width": 1280,
+          "height": 720
+        },
+        "plot": {
+          "left": 189.6875,
+          "right": 533.5,
+          "top": 261.8125,
+          "bottom": 605.625,
+          "width": 343.8125,
+          "height": 343.8125
+        },
+        "footerClearance": -0.265625,
+        "legendClearance": -0.265625,
+        "cardClearance": 68.546875,
+        "columnGap": -472.640625,
+        "overflow": [],
+        "scroll": [
+          0,
+          0
+        ]
+      },
+      "s15": {
+        "cells": [
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending"
+        ],
+        "leaders": 0,
+        "status": "DRAFT · RESULTS PENDING",
+        "number": "15 / 24",
+        "table": [
+          76.796875,
+          253.46875,
+          1126.40625,
+          210.703125
+        ],
+        "content": [
+          76.796875,
+          208.796875,
+          1126.40625,
+          334.703125
+        ],
+        "footer": [
+          52.46875,
+          633.34375,
+          1175.0625,
+          52.828125
+        ]
+      },
+      "replayOpacity": 0,
+      "modeSwitch": [
+        "cinematic",
+        "projector",
+        "cinematic"
+      ],
+      "fullscreenViewport": [
+        1280,
+        720
+      ],
+      "passed": false
+    },
+    {
+      "name": "1440-810-projector-reduce",
+      "width": 1440,
+      "height": 810,
+      "mode": "projector",
+      "reducedMotion": "reduce",
+      "errors": [],
+      "failures": [
+        "content/footer collision",
+        "legend/cards have positive footer clearance",
+        "analysis cards stay in a separate right column"
+      ],
+      "s16": {
+        "status": "DRAFT · DATA PENDING",
+        "pending": "Matrix pending",
+        "grid": 0,
+        "pendingCards": [
+          "Pending verified counts",
+          "Pending per-class results"
+        ],
+        "correctAxisLabels": true,
+        "number": "16 / 24",
+        "layout": {
+          "analysisTag": "ASIDE",
+          "analysisPosition": "absolute",
+          "analysisOffset": "81.7344px",
+          "gridColumns": "613.453px 613.453px"
+        },
+        "matrix": {
+          "left": 89.55864715576172,
+          "right": 699.9445114135742,
+          "top": 248.70115661621094,
+          "bottom": 724.2333831787109,
+          "width": 610.3858642578125,
+          "height": 475.5322265625
+        },
+        "analysis": {
+          "left": 170.8843536376953,
+          "right": 652.6664581298828,
+          "top": 300.052490234375,
+          "bottom": 647.1986694335938,
+          "width": 481.7821044921875,
+          "height": 347.14617919921875
+        },
+        "cards": [
+          {
+            "left": 170.8843536376953,
+            "right": 652.6664581298828,
+            "top": 300.052490234375,
+            "bottom": 396.9095153808594,
+            "width": 481.7821044921875,
+            "height": 96.85702514648438
+          },
+          {
+            "left": 263.7147521972656,
+            "right": 559.8360595703125,
+            "top": 407.65240478515625,
+            "bottom": 482.5106201171875,
+            "width": 296.1213073730469,
+            "height": 74.85821533203125
+          },
+          {
+            "left": 209.86036682128906,
+            "right": 613.6904449462891,
+            "top": 493.2535095214844,
+            "bottom": 568.1116943359375,
+            "width": 403.830078125,
+            "height": 74.85818481445312
+          },
+          {
+            "left": 210.10911560058594,
+            "right": 613.4416961669922,
+            "top": 578.8546142578125,
+            "bottom": 647.1986694335938,
+            "width": 403.33258056640625,
+            "height": 68.34405517578125
+          }
+        ],
+        "legend": {
+          "left": 89.55864715576172,
+          "right": 699.9445114135742,
+          "top": 707.9403076171875,
+          "bottom": 724.2333984375,
+          "width": 610.3858642578125,
+          "height": 16.2930908203125
+        },
+        "content": {
+          "left": 89.55864715576172,
+          "right": 1350.4413375854492,
+          "top": 248.70115661621094,
+          "bottom": 724.2333831787109,
+          "width": 1260.8826904296875,
+          "height": 475.5322265625
+        },
+        "footer": {
+          "left": 62.3360710144043,
+          "right": 1377.6639518737793,
+          "top": 724.046875,
+          "bottom": 783.0628051757812,
+          "width": 1315.327880859375,
+          "height": 59.01593017578125
+        },
+        "frame": {
+          "left": 0,
+          "right": 1440,
+          "top": 0,
+          "bottom": 810,
+          "width": 1440,
+          "height": 810
+        },
+        "plot": {
+          "left": 215.8148193359375,
+          "right": 600.910888671875,
+          "top": 307.81036376953125,
+          "bottom": 692.906494140625,
+          "width": 385.0960693359375,
+          "height": 385.09613037109375
+        },
+        "footerClearance": -0.1865081787109375,
+        "legendClearance": -0.1865234375,
+        "cardClearance": 76.84820556640625,
+        "columnGap": -529.0601577758789,
+        "overflow": [],
+        "scroll": [
+          0,
+          0
+        ]
+      },
+      "s15": {
+        "cells": [
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending"
+        ],
+        "leaders": 0,
+        "status": "DRAFT · RESULTS PENDING",
+        "number": "15 / 24",
+        "table": [
+          89.55864715576172,
+          298.43560791015625,
+          1260.8826904296875,
+          237.0120849609375
+        ],
+        "content": [
+          89.55864715576172,
+          248.70115661621094,
+          1260.8826904296875,
+          375.55029296875
+        ],
+        "footer": [
+          62.3360710144043,
+          724.046875,
+          1315.327880859375,
+          59.01593017578125
+        ]
+      },
+      "replayOpacity": 1,
+      "modeSwitch": [
+        "projector",
+        "cinematic",
+        "projector"
+      ],
+      "fullscreenViewport": [
+        1440,
+        810
+      ],
+      "passed": false
+    },
+    {
+      "name": "1280-720-cinematic-reduce",
+      "width": 1280,
+      "height": 720,
+      "mode": "cinematic",
+      "reducedMotion": "reduce",
+      "errors": [],
+      "failures": [
+        "content/footer collision",
+        "legend/cards have positive footer clearance",
+        "analysis cards stay in a separate right column"
+      ],
+      "s16": {
+        "status": "DRAFT · DATA PENDING",
+        "pending": "Matrix pending",
+        "grid": 0,
+        "pendingCards": [
+          "Pending verified counts",
+          "Pending per-class results"
+        ],
+        "correctAxisLabels": true,
+        "number": "16 / 24",
+        "layout": {
+          "analysisTag": "ASIDE",
+          "analysisPosition": "absolute",
+          "analysisOffset": "72.6406px",
+          "gridColumns": "545.281px 545.297px"
+        },
+        "matrix": {
+          "left": 79.61289978027344,
+          "right": 622.1677093505859,
+          "top": 221.0728759765625,
+          "bottom": 643.7613525390625,
+          "width": 542.5548095703125,
+          "height": 422.6884765625
+        },
+        "analysis": {
+          "left": 151.89031982421875,
+          "right": 580.5953979492188,
+          "top": 266.76513671875,
+          "bottom": 575.2928466796875,
+          "width": 428.705078125,
+          "height": 308.5277099609375
+        },
+        "cards": [
+          {
+            "left": 151.89031982421875,
+            "right": 580.5953979492188,
+            "top": 266.76513671875,
+            "bottom": 352.8481750488281,
+            "width": 428.705078125,
+            "height": 86.08303833007812
+          },
+          {
+            "left": 234.5064239501953,
+            "right": 497.9793243408203,
+            "top": 362.3939514160156,
+            "bottom": 428.9190368652344,
+            "width": 263.472900390625,
+            "height": 66.52508544921875
+          },
+          {
+            "left": 186.63758850097656,
+            "right": 545.8481597900391,
+            "top": 438.4648132324219,
+            "bottom": 504.9898986816406,
+            "width": 359.2105712890625,
+            "height": 66.52508544921875
+          },
+          {
+            "left": 186.85523986816406,
+            "right": 545.6149444580078,
+            "top": 514.53564453125,
+            "bottom": 575.2928466796875,
+            "width": 358.75970458984375,
+            "height": 60.7572021484375
+          }
+        ],
+        "legend": {
+          "left": 79.61289978027344,
+          "right": 622.1677093505859,
+          "top": 629.2716064453125,
+          "bottom": 643.7613525390625,
+          "width": 542.5548095703125,
+          "height": 14.48974609375
+        },
+        "content": {
+          "left": 79.61289978027344,
+          "right": 1200.387191772461,
+          "top": 221.0728759765625,
+          "bottom": 643.7613525390625,
+          "width": 1120.7742919921875,
+          "height": 422.6884765625
+        },
+        "footer": {
+          "left": 55.40641784667969,
+          "right": 1224.5935516357422,
+          "top": 643.4970703125,
+          "bottom": 696.06103515625,
+          "width": 1169.1871337890625,
+          "height": 52.56396484375
+        },
+        "frame": {
+          "left": 0,
+          "right": 1280,
+          "top": 0,
+          "bottom": 720,
+          "width": 1280,
+          "height": 720
+        },
+        "plot": {
+          "left": 191.93907165527344,
+          "right": 534.0325164794922,
+          "top": 273.82342529296875,
+          "bottom": 615.9168701171875,
+          "width": 342.09344482421875,
+          "height": 342.09344482421875
+        },
+        "footerClearance": -0.2642822265625,
+        "legendClearance": -0.2642822265625,
+        "cardClearance": 68.2042236328125,
+        "columnGap": -470.2773895263672,
+        "overflow": [],
+        "scroll": [
+          0,
+          0
+        ]
+      },
+      "s15": {
+        "cells": [
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending",
+          "Pending"
+        ],
+        "leaders": 0,
+        "status": "DRAFT · RESULTS PENDING",
+        "number": "15 / 24",
+        "table": [
+          79.61289978027344,
+          265.5213623046875,
+          1120.7742919921875,
+          209.64962768554688
+        ],
+        "content": [
+          79.61289978027344,
+          221.0728759765625,
+          1120.7742919921875,
+          333.0296630859375
+        ],
+        "footer": [
+          55.40641784667969,
+          643.4970703125,
+          1169.1871337890625,
+          52.56396484375
+        ]
+      },
+      "replayOpacity": 1,
+      "modeSwitch": [
+        "cinematic",
+        "projector",
+        "cinematic"
+      ],
+      "fullscreenViewport": [
+        1280,
+        720
+      ],
+      "passed": false
+    }
+  ]
+}
