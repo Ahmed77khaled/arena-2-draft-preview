@@ -65,6 +65,8 @@ async function check([width, height, mode, reducedMotion]) {
     await waitSlide("team");
     await page.locator(".supervision-bridge").waitFor({ state: "detached", timeout: 25000 });
     await page.keyboard.press("End");
+    await waitSlide("api");
+    await page.keyboard.press("ArrowLeft");
     await waitSlide("integration");
     await page.keyboard.press("ArrowLeft");
     await waitSlide("importance");
@@ -244,7 +246,7 @@ async function check([width, height, mode, reducedMotion]) {
     // Dedicated S18 clarity runner verifies the revised scene and its rendered pixels.
     // This runner retains the existing S15–S17 regressions without obsolete S18 selectors.
     await page.keyboard.press("ArrowRight");await waitSlide("integration");
-    assert.ok(await page.locator(active).getByRole("button",{name:"Next slide"}).isDisabled());
+    assert.ok(await page.locator(active).getByRole("button",{name:"Next slide"}).isEnabled());
     assert.deepEqual(errors, []);
   } catch (error) {
     failures.push(error.message);
