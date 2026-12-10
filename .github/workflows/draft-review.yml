@@ -1,7 +1,7 @@
-name: S18 clarity isolated draft review
+name: S18 hinge independent QA (no deployment)
 on:
   push:
-    branches: [main]
+    branches: [qa/s18-hinge-refinement]
     paths:
       - 'candidate.txt'
       - 'tools/**'
@@ -17,7 +17,7 @@ concurrency:
 
 env:
   SITE_BASE: /arena-2-draft-preview/
-  BASE_S18: 97a88e203ad8576de77821bea73d63ea54263257
+  BASE_S18: 006bf3525469d1ae1df2e28fe721236cf732aa14
 
 jobs:
   build-and-qa:
@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Verify exact reviewed S18 clarity diff; preserve S01–S17
+      - name: Verify exact S18 hinge diff; preserve S01–S17
         env:
           SOURCE_SHA: ${{ steps.pin.outputs.sha }}
         run: |
@@ -93,82 +93,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: s18-clarity-draft-evidence
+          name: s18-hinge-qa-evidence
           path: evidence/
           if-no-files-found: error
           retention-days: 30
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: source/dist
-
-  deploy-draft-only:
-    if: github.repository == 'Ahmed77khaled/arena-2-draft-preview'
-    needs: build-and-qa
-    runs-on: ubuntu-24.04
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.publish.outputs.page_url }}
-    outputs:
-      page_url: ${{ steps.publish.outputs.page_url }}
-    steps:
-      - id: publish
-        uses: actions/deploy-pages@v4
-
-  verify-live:
-    needs: [build-and-qa, deploy-draft-only]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - name: Verify the live URL, exact SHA, assets and navigation
-        env:
-          PAGE_URL: ${{ needs.deploy-draft-only.outputs.page_url }}
-          S16_SOURCE_SHA: ${{ needs.build-and-qa.outputs.source_sha }}
-          S16_REQUIRE_DRAFT: '1'
-          S16_PROFILE: '1440-810-projector-reduce'
-        run: |
-          set -euo pipefail
-          expected="https://ahmed77khaled.github.io${SITE_BASE}"
-          PAGE_URL="${PAGE_URL%/}/"
-          test "${PAGE_URL,,}" = "$expected"
-          mkdir -p live-evidence
-          curl -fsS --retry 10 --retry-delay 5 --retry-all-errors --max-time 15 "${PAGE_URL}draft-source.json" -o live-evidence/draft-source.json
-          jq -e --arg sha "$S16_SOURCE_SHA" '.sha == $sha and .rebuiltResults == "pending" and .lastSlide == 18' live-evidence/draft-source.json
-          npm install --prefix tools --ignore-scripts --no-save playwright-core@1.57.0 pngjs@7.0.0
-          node tools/node_modules/playwright-core/cli.js install --with-deps chromium
-          node tools/s16-browser.mjs "$PAGE_URL" live-evidence
-          S18_SOURCE_SHA="$S16_SOURCE_SHA" S18_REQUIRE_DRAFT=1 S18_PROFILE=projector-reduced node tools/s18-clarity-browser.mjs "$PAGE_URL" live-evidence/clarity
-      - name: Remove local runner paths from evidence logs
-        if: always()
-        run: node tools/sanitize.mjs live-evidence
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: s18-clarity-live-verification
-          path: live-evidence/
-          if-no-files-found: warn
-          retention-days: 30
-
-  archive-evidence:
-    needs: [build-and-qa, deploy-draft-only, verify-live]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      actions: read
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - name: Preserve both verified archives on the evidence-only prerelease
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ needs.build-and-qa.outputs.source_sha }}
-          PAGE_URL: ${{ needs.deploy-draft-only.outputs.page_url }}
-        run: bash tools/release-evidence.sh
