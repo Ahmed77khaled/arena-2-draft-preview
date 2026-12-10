@@ -192,18 +192,22 @@ async function check([width, height, mode, reducedMotion]) {
     await waitSlide("importance");
     const early17 = await page.locator(active + " .fi-take").evaluate(el=>+getComputedStyle(el).opacity);
     assert.ok(reducedMotion==="reduce"?early17>.95:early17<.2,"S17 initial animation state");
+    if(reducedMotion==="no-preference") {
+      await page.waitForFunction(()=>{const s=document.querySelector('.slide[data-active="true"]');const b=[...s.querySelectorAll(".fi-branch")];return b.length===4&&+getComputedStyle(b[0]).opacity>.5&&+getComputedStyle(b[3]).opacity<.1;});
+      await shot("s17-flow-reveal");
+    }
     await settle(".fi-stage");
     const fi=await page.locator(active).evaluate(slide=>{
       const find=s=>slide.querySelector(s);
       const box=e=>{const {left,right,top,bottom,width,height}=e.getBoundingClientRect();return {left,right,top,bottom,width,height}};
-      const chart=box(find(".fi-chart")),notes=box(find(".fi-notes")),footer=box(find(".deck-bar")),body=box(find(".fi-body")),frame=box(document.querySelector(".frame"));
+      const chart=box(find(".fi-chart")),flow=box(find(".fi-flow")),footer=box(find(".deck-bar")),body=box(find(".fi-body")),frame=box(document.querySelector(".frame")),take=box(find(".fi-take")),axis=box(find(".fi-axis"));
       const rows=[...slide.querySelectorAll(".fi-row")].map(box);
-      return {chart,notes,footer,body,frame,rows,clearance:footer.top-Math.max(chart.bottom,notes.bottom),gap:notes.left-chart.right,
+      return {chart,flow,footer,body,frame,rows,take,axis,clearance:footer.top-Math.max(chart.bottom,flow.bottom,take.bottom,axis.bottom),gap:chart.left-flow.right,
         number:find("time").textContent.trim(),status:find(".fi-status").textContent,
         scores:[...slide.querySelectorAll(".fi-score")].map(e=>e.textContent.trim()),
         names:[...slide.querySelectorAll(".fi-row-title strong")].map(e=>e.textContent.trim()),
-        bars:slide.querySelectorAll(".fi-bar").length,
-        overflow:[...slide.querySelectorAll(".fi-context,.fi-row-title,.fi-row,.fi-axis,.fi-note,.fi-take")].filter(e=>e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1).map(e=>e.textContent),
+        bars:slide.querySelectorAll(".fi-bar").length,branches:slide.querySelectorAll(".fi-branch").length,drawn:[...slide.querySelectorAll(".fi-draw")].every(e=>parseFloat(getComputedStyle(e).strokeDashoffset)===0),schematic:find(".fi-schematic").textContent,
+        overflow:[...slide.querySelectorAll(".fi-context,.fi-row-title,.fi-row,.fi-axis,.fi-take")].filter(e=>e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1).map(e=>e.textContent),
         scroll:[document.documentElement.scrollWidth-innerWidth,document.documentElement.scrollHeight-innerHeight]};
     });
     report.s17=fi;
@@ -213,6 +217,11 @@ async function check([width, height, mode, reducedMotion]) {
     assert.deepEqual(fi.scores,Array(4).fill("Pending"));
     assert.deepEqual(fi.names,Array(4).fill("Feature pending"));
     assert.equal(fi.bars,0);
+    assert.equal(fi.branches,4);
+    assert.ok(fi.drawn,"all schematic branches fully drawn");
+    assert.equal(fi.schematic,"ILLUSTRATIVE FLOW");
+    assert.ok(fi.flow.width>0&&fi.flow.height>0&&fi.chart.width>fi.flow.width,"ranking dominates schematic");
+    assert.ok(fi.axis.top>=fi.chart.bottom&&fi.take.top>=fi.axis.bottom,"axis and caveat stay separate");
     assert.ok(fi.clearance>1&&fi.gap>1,"S17 columns and footer clearance");
     assert.ok(fi.body.left>=fi.frame.left&&fi.body.right<=fi.frame.right&&fi.body.bottom<fi.footer.top,"S17 contained");
     assert.ok(fi.rows.every((r,i,a)=>r.left>=fi.chart.left-1&&r.right<=fi.chart.right+1&&(!i||r.top>a[i-1].bottom)),"ranking rows separated");

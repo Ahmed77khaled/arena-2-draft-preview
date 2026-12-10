@@ -1,4 +1,4 @@
-name: S17 isolated draft review
+name: S17 hybrid B+C isolated draft review
 on:
   push:
     branches: [main]
@@ -17,7 +17,7 @@ concurrency:
 
 env:
   SITE_BASE: /arena-2-draft-preview/
-  ORIGINAL_S16: cf4852d8cf1b3c264888224ac0c10636132137cd
+  ORIGINAL_S16: 407538d16bf9f5204ab9e93f41c791c5e5aed67b
 
 jobs:
   build-and-qa:
@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Verify the exact S17 draft diff; preserve S01–S16 components
+      - name: Verify approved S17 hybrid diff; preserve prior slides and data
         env:
           SOURCE_SHA: ${{ steps.pin.outputs.sha }}
         run: |
@@ -58,10 +58,7 @@ jobs:
           git -C source diff --check "$ORIGINAL_S16" HEAD
           git -C source diff --name-only "$ORIGINAL_S16" HEAD | tee evidence/source-files.txt
           test -s evidence/source-files.txt
-          diff -u <(printf '%s\n' \
-            .github/workflows/s15-draft-qa.yml qa/test09.cjs qa/test15.cjs qa/test16.cjs qa/test17.cjs qa/testStructure.cjs \
-            src/deck.ts src/scene.tsx src/shared/data/projectResults.ts src/slides.css \
-            src/slides/17-feature-importance/FeatureImportanceSlide.tsx src/slides/17-feature-importance/styles.css | LC_ALL=C sort) \
+          diff -u <(printf '%s\n' .github/workflows/s15-draft-qa.yml qa/test17.cjs src/slides/17-feature-importance/FeatureImportanceSlide.tsx src/slides/17-feature-importance/styles.css | LC_ALL=C sort) \
             <(LC_ALL=C sort evidence/source-files.txt)
           cp tools/baseline-s16-results.json evidence/baseline-s16-results.json
       - name: Build and regress the pinned candidate
