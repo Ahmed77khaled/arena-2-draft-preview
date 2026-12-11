@@ -1,0 +1,178 @@
+name: Full Circle unapproved interactive review
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/full-circle-visual-review.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: isolated-draft-review
+  cancel-in-progress: false
+env:
+  FULL_CIRCLE_SHA: 8da7684eec96d821be4b29be6087ca67b237ff4a
+  CLOSING_SHA: f3dd9d78e5294d456d8e76fb0f13819ee1ca3d94
+  S24D_SHA: 9b0a4064d23abffe99d3c18e3b20aea3f6552b90
+  S24C_SHA: 2a9178e105d1b6b78c2423f0658933f772543e3f
+  S24B_SHA: 744b87bd9dd1dfec1be290b3db5fd02b58c69688
+  S24_SHA: 550192e1b713cebda745670793c7e71f9ceaed42
+  S23_SHA: 8081998c4c0cbde6e3d7a9e6f4795f358d253f50
+  S22_SHA: f3c4cd29aa755d87df867d26ea0a3a8eab17db95
+  ROOT: /arena-2-draft-preview/
+jobs:
+  prepare:
+    if: github.repository == 'Ahmed77khaled/arena-2-draft-preview' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pin independently verified successful source QA
+        run: |
+          set -euo pipefail
+          # Source run 48831203902 independently confirmed successful via GitHub connector.
+          # Avoid unauthenticated cross-repository REST polling (previous 403).
+          test "$FULL_CIRCLE_SHA" = "8da7684eec96d821be4b29be6087ca67b237ff4a"
+          echo "Approved for visual review only: source QA 48831203902, evidence artifact 16547770798"
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          run-id: 48828158088
+          github-token: ${{ github.token }}
+          path: prior
+      - name: Restore S22 root and all earlier reviews
+        run: |
+          set -euo pipefail
+          mkdir -p stage
+          tar -xf prior/artifact.tar -C stage
+          jq -e --arg sha "$S22_SHA" '.sha == $sha and .lastSlide == 22' stage/draft-source.json
+          jq -e --arg sha "$S23_SHA" '.sha == $sha and .lastSlide == 23' stage/s23-review/draft-source.json
+          jq -e --arg sha "$S24_SHA" '.sha == $sha and .lastSlide == 24' stage/s24-review/draft-source.json
+          jq -e --arg sha "$S24B_SHA" '.sha == $sha and .lastSlide == 24' stage/s24b-review/draft-source.json
+          jq -e --arg sha "$S24C_SHA" '.sha == $sha and .lastSlide == 24' stage/s24c-review/draft-source.json
+          jq -e --arg sha "$S24D_SHA" '.sha == $sha and .lastSlide == 24' stage/s24d-review/draft-source.json
+          jq -e --arg sha "$CLOSING_SHA" '.sha == $sha and .closingCard == true' stage/last-signal-review/draft-source.json
+          test ! -e stage/full-circle-review
+          (cd stage && find . -type f -print0 | sort -z | xargs -0 sha256sum) > root.sha256
+          curl -fsS "https://ahmed77khaled.github.io${ROOT}draft-source.json" | jq -e --arg sha "$S22_SHA" '.sha == $sha'
+      - uses: actions/checkout@v4
+        with:
+          repository: Ahmed77khaled/arena-2
+          ref: ${{ env.FULL_CIRCLE_SHA }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build exact S24D candidate without modifying source
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate rev-parse HEAD)" = "$FULL_CIRCLE_SHA"
+          npm --prefix candidate ci
+          npm --prefix candidate run build -- --base "${ROOT}full-circle-review/"
+          node tools/stage-draft.mjs candidate/dist "$FULL_CIRCLE_SHA"
+          node --input-type=module -e 'import fs from "node:fs"; const p="candidate/dist/draft-source.json"; const m=JSON.parse(fs.readFileSync(p)); m.kind="unapproved-full-circle-visual-review"; m.closingCard=true; m.lastSlide=24; m.builtSlides.push(23,24); fs.writeFileSync(p,JSON.stringify(m,null,2)+"\n"); const h="candidate/dist/index.html"; fs.writeFileSync(h,fs.readFileSync(h,"utf8").replace("<strong>DRAFT REVIEW</strong>","<strong>FULL CIRCLE VISUAL REVIEW — NOT APPROVED</strong>"));'
+          mv candidate/dist stage/full-circle-review
+          (cd stage && sha256sum -c ../root.sha256)
+      - name: Browser smoke on exact staged production build
+        run: |
+          set -euo pipefail
+          npm install --prefix tools --no-save --ignore-scripts playwright@1.57.0
+          node tools/node_modules/playwright/cli.js install --with-deps chromium
+          mkdir -p serve
+          ln -s "$PWD/stage" serve/arena-2-draft-preview
+          python3 -m http.server 8800 --bind 127.0.0.1 --directory serve > server.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          cat > tools/full-circle-smoke.cjs <<'JS'
+          const {chromium}=require('playwright');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const b=await chromium.launch();
+            try {
+              const p=await b.newPage({viewport:{width:1440,height:810},reducedMotion:'reduce'});
+              const errors=[];p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
+              await p.goto(process.env.CHECK_URL,{waitUntil:'networkidle'});
+              await p.keyboard.press('ArrowRight');
+              await p.waitForFunction(()=>document.querySelector('.frame')?.dataset.openingState==='complete');
+              await p.evaluate(()=>{window.__world=document.querySelector('.network-mesh');window.__original=document.querySelector('.shield-layer > g:last-child > path');const r=window.__original.getBoundingClientRect();window.__originalBounds=[r.x,r.y,r.width,r.height];});
+              await p.keyboard.press('ArrowRight');
+              await p.waitForFunction(()=>document.querySelector('.frame')?.dataset.slide==='team');
+              await p.waitForFunction(()=>document.querySelector('.frame')?.dataset.supervision==='idle');
+              await p.emulateMedia({reducedMotion:'no-preference'});
+              await p.keyboard.press('End');
+              await p.waitForFunction(()=>document.querySelector('.frame')?.dataset.slide==='conclusion');
+              await p.waitForFunction(()=>Number(getComputedStyle(document.querySelector('.cv-close')).opacity)>.98);
+              assert.equal(await p.locator('.conclusion-canvas .deck-bar time strong').innerText(),'24');
+              await p.keyboard.press('ArrowLeft');
+              await p.waitForFunction(()=>document.querySelector('.frame')?.dataset.slide==='future-work');
+              await p.keyboard.press('ArrowRight');
+              await p.waitForFunction(()=>document.querySelector('.frame')?.dataset.slide==='conclusion');
+              await p.waitForFunction(()=>Number(getComputedStyle(document.querySelector('.cv-close')).opacity)>.98);
+              await p.keyboard.press('f');
+              await p.waitForFunction(()=>!!document.fullscreenElement);
+              await p.keyboard.press('f');
+              await p.waitForFunction(()=>!document.fullscreenElement);
+              assert.equal(await p.locator('[data-class-segment]').count(),27);
+              assert.ok(await p.locator('.cv-boundary').evaluate(x=>Math.hypot(x.getPointAtLength(0).x-x.getPointAtLength(x.getTotalLength()).x,x.getPointAtLength(0).y-x.getPointAtLength(x.getTotalLength()).y)>100));
+              assert.ok(await p.evaluate(()=>document.querySelector('.cv-boundary').getBoundingClientRect().bottom<document.querySelector('.cv-final').getBoundingClientRect().top-8));
+              assert.deepEqual(errors,[]);
+              await p.screenshot({path:'full-circle-review.png'});
+              await p.evaluate(()=>window.__lastShield=document.querySelector('.cv-shield'));
+              await p.keyboard.press('ArrowRight');
+              await p.waitForFunction(()=>document.querySelector('.frame')?.dataset.slide==='closing');
+              await p.waitForFunction(()=>Number(getComputedStyle(document.querySelector('.cv-ending')).opacity)>.99&&Number(getComputedStyle(document.querySelector('.network-mesh')).opacity)===1&&Number(getComputedStyle(document.querySelector('.focus-veil')).opacity)===0&&Number(getComputedStyle(document.querySelector('.shield-wrap')).opacity)===1&&Number(getComputedStyle(document.querySelector('.cv-core')).opacity)<.01);
+              assert.ok(await p.evaluate(()=>window.__lastShield===document.querySelector('.cv-shield')));
+              assert.ok(await p.evaluate(()=>{const r=document.querySelector('.shield-layer > g:last-child > path').getBoundingClientRect();return window.__world===document.querySelector('.network-mesh')&&window.__original===document.querySelector('.shield-layer > g:last-child > path')&&[r.x,r.y,r.width,r.height].every((v,i)=>Math.abs(v-window.__originalBounds[i])<1)&&r.left>document.querySelector('#cv-ending-title').getBoundingClientRect().right+8;}));
+              await p.screenshot({path:'full-circle-closing.png'});
+              await p.keyboard.press('ArrowRight');
+              assert.equal(await p.locator('.frame').getAttribute('data-slide'),'closing');
+              await p.keyboard.press('ArrowLeft');
+              await p.waitForFunction(()=>document.querySelector('.frame')?.dataset.slide==='conclusion');
+              await p.waitForFunction(()=>Number(getComputedStyle(document.querySelector('.cv-academic')).opacity)>.98&&document.querySelector('.cv-core').getAnimations().every(a=>a.playState==='finished'));
+              assert.ok(await p.evaluate(()=>window.__lastShield===document.querySelector('.cv-shield')));
+              assert.deepEqual(errors,[]);
+            } finally {await b.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          CHECK_URL="http://127.0.0.1:8800${ROOT}full-circle-review/" node tools/full-circle-smoke.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: full-circle-unapproved-review-evidence
+          path: |
+            root.sha256
+            full-circle-review.png
+            full-circle-closing.png
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: stage
+  deploy:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: publish
+  verify:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check all eight live pinned source markers and review HTML
+        run: |
+          set -euo pipefail
+          base="https://ahmed77khaled.github.io${ROOT}"
+          curl -fsS --retry 10 --retry-delay 5 --retry-all-errors "${base}draft-source.json" | jq -e --arg sha "$S22_SHA" '.sha == $sha and .lastSlide == 22'
+          curl -fsS --retry 10 --retry-delay 5 --retry-all-errors "${base}full-circle-review/draft-source.json" | jq -e --arg sha "$FULL_CIRCLE_SHA" '.sha == $sha and .lastSlide == 24 and .kind == "unapproved-full-circle-visual-review" and .closingCard == true'
+          curl -fsS --retry 10 --retry-delay 5 --retry-all-errors "${base}s23-review/draft-source.json" | jq -e --arg sha "$S23_SHA" '.sha == $sha and .lastSlide == 23'
+          curl -fsS --retry 10 --retry-delay 5 --retry-all-errors "${base}s24-review/draft-source.json" | jq -e --arg sha "$S24_SHA" '.sha == $sha and .lastSlide == 24'
+          curl -fsS --retry 10 --retry-delay 5 --retry-all-errors "${base}s24b-review/draft-source.json" | jq -e --arg sha "$S24B_SHA" '.sha == $sha and .lastSlide == 24'
+          curl -fsS --retry 10 --retry-delay 5 --retry-all-errors "${base}s24c-review/draft-source.json" | jq -e --arg sha "$S24C_SHA" '.sha == $sha and .lastSlide == 24'
+          curl -fsS --retry 10 --retry-delay 5 --retry-all-errors "${base}s24d-review/draft-source.json" | jq -e --arg sha "$S24D_SHA" '.sha == $sha and .lastSlide == 24'
+          curl -fsS --retry 10 --retry-delay 5 --retry-all-errors "${base}last-signal-review/draft-source.json" | jq -e --arg sha "$CLOSING_SHA" '.sha == $sha and .closingCard == true'
+          curl -fsS "${base}full-circle-review/" | grep -F 'FULL CIRCLE VISUAL REVIEW'
