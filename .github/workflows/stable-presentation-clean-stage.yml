@@ -1,0 +1,127 @@
+name: Stable presentation clean stage
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stable-presentation-clean-stage.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: isolated-draft-review
+  cancel-in-progress: false
+env:
+  SOURCE_SHA: f1990ae7d0e12f7fa405bc08b351804235122a6d
+  SOURCE_BRANCH: codex/stable-presentation-integration
+  PRIOR_HOST: 15b907677223103eb70212c17c9902e13beef4ca
+  PRIOR_RUN: 48860933943
+  LIVE: https://ahmed77khaled.github.io/arena-2-draft-preview/
+  PRESENTATION_CLEAN_STAGE: '1'
+jobs:
+  prepare:
+    if: github.repository == 'Ahmed77khaled/arena-2-draft-preview' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify prior publication and protected refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$PRIOR_HOST"
+          bash .github/stable-presentation/verify-refs.sh
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRIOR_RUN" --jq '.conclusion + ":" + .head_sha' | grep -Fx "success:$PRIOR_HOST"
+          mkdir -p prior evidence
+          gh run download "$PRIOR_RUN" -n stable-presentation-site-manifest -D prior
+          test -f prior/site.json
+      - name: Remove only presentation overlay and verify exact file hashes
+        run: |
+          set -euo pipefail
+          node .github/stable-presentation/clean-stage.mjs stage prior/site.json "$LIVE" stage evidence/site.json
+          npm install --prefix tools --no-save --no-package-lock --ignore-scripts playwright@1.57.0
+          node tools/node_modules/playwright/cli.js install chromium
+          mkdir serve
+          ln -s "$PWD/stage" serve/arena-2-draft-preview
+          python3 -m http.server 8800 --bind 127.0.0.1 --directory serve > evidence/server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          source tools/server.sh
+          target="http://127.0.0.1:8800/arena-2-draft-preview/final-shield-review/"
+          wait_for_preview "$target"
+          NODE_PATH="$PWD/tools/node_modules" node .github/stable-presentation/smoke.cjs "$target" evidence/staged
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stable-clean-stage-evidence
+          path: |
+            evidence/
+            prior/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stable-clean-stage-manifest
+          path: evidence/site.json
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: stage
+  publish:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}final-shield-review/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm hosting head and protected refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          bash .github/stable-presentation/verify-refs.sh
+      - uses: actions/deploy-pages@v4
+        id: pages
+  verify:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: stable-clean-stage-manifest
+          path: manifest
+      - name: Verify exact live bytes and clean stage in fullscreen
+        run: |
+          set -euo pipefail
+          mkdir live
+          node .github/stable-presentation/clean-stage.mjs live manifest/site.json "$LIVE" unused unused
+          npm install --prefix tools --no-save --no-package-lock --ignore-scripts playwright@1.57.0
+          node tools/node_modules/playwright/cli.js install chromium
+          NODE_PATH="$PWD/tools/node_modules" node .github/stable-presentation/smoke.cjs "${LIVE}final-shield-review/" live/browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stable-clean-stage-live-verification
+          path: live/
+          if-no-files-found: error
+          retention-days: 30

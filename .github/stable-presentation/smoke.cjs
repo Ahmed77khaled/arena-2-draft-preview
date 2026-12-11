@@ -125,7 +125,15 @@ async function main() {
     assert.equal(marker.lastSlide, 24);
     assert.equal(marker.closingCard, true);
     assert.equal(await page.locator('meta[name="x-ids-source-sha"]').getAttribute("content"), expectedSha);
-    await page.locator("#draft-review-notice").getByText("FINAL SHIELD REVIEW", { exact: true }).waitFor();
+    if (process.env.PRESENTATION_CLEAN_STAGE === "1") {
+      assert.equal(await page.locator("#draft-review-notice").count(), 0);
+      assert.equal(await page.locator('script[src="./draft-review.js"]').count(), 0);
+      assert.equal(await page.locator('link[href="./draft-review.css"]').count(), 0);
+      assert.equal(marker.rebuiltResults, "pending");
+      assert.deepEqual(marker.historicalSlides, [1, 14]);
+    } else {
+      await page.locator("#draft-review-notice").getByText("FINAL SHIELD REVIEW", { exact: true }).waitFor();
+    }
     await page.keyboard.press("ArrowRight");
     await page.waitForFunction(() => document.querySelector(".frame")?.dataset.openingState === "complete");
     assert.equal(await page.locator(".opening-supervisor-name").textContent(), expectedName);
@@ -181,7 +189,11 @@ async function main() {
     assert.ok(geometry.ringWidth > 270 && geometry.segmentLengthSpread < .1, JSON.stringify(geometry));
     await page.keyboard.press("f");
     await page.waitForFunction(() => document.fullscreenElement?.classList.contains("screen"));
-    await page.waitForFunction(() => document.fullscreenElement?.contains(document.getElementById("draft-review-notice")));
+    if (process.env.PRESENTATION_CLEAN_STAGE === "1") {
+      assert.equal(await page.locator("#draft-review-notice").count(), 0);
+    } else {
+      await page.waitForFunction(() => document.fullscreenElement?.contains(document.getElementById("draft-review-notice")));
+    }
     await shot("06-conclusion-fullscreen");
     await page.keyboard.press("f");
     await page.waitForFunction(() => !document.fullscreenElement);
