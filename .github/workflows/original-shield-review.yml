@@ -1,0 +1,174 @@
+name: Combined original shield interactive review
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/original-shield-review.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: isolated-draft-review
+  cancel-in-progress: false
+env:
+  SOURCE_SHA: 3c9987a4e3a5c38a30dd9dfcee67e84f47ed21af
+  SOURCE_BRANCH: chatgpt/combined-original-shield-review
+  SITE_BASE: /arena-2-draft-preview/
+  LIVE: https://ahmed77khaled.github.io/arena-2-draft-preview/
+  PRIOR_RUN: 48832061796
+  PRIOR_TAR_SHA: 4ca66b53b7e99a77af084395b88b6fcbc5af41fbf17248bba5ae0d750d30784b
+
+jobs:
+  prepare:
+    if: github.repository == 'Ahmed77khaled/arena-2-draft-preview' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Ahmed77khaled/arena-2
+          ref: ${{ env.SOURCE_SHA }}
+          fetch-depth: 2
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Pin source and run combined regression tests
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          test "$(git -C candidate rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git -C candidate rev-parse HEAD^1)" = "cec9c9d9340d5d5f89e46025e7e82b1d53974899"
+          test "$(git -C candidate rev-parse HEAD^2)" = "97707d187c2f96f278db383108eb5233e855c422"
+          test "$(git ls-remote https://github.com/Ahmed77khaled/arena-2.git "refs/heads/$SOURCE_BRANCH" | cut -f1)" = "$SOURCE_SHA"
+          printf '%s\n' "$SOURCE_SHA" > evidence/candidate-sha.txt
+          npm --prefix candidate ci | tee evidence/npm-ci.log
+          npm --prefix candidate run build | tee evidence/build.log
+          required=(qa/test08.cjs qa/test09.cjs qa/testTouch.cjs qa/testStructure.cjs qa/testOpeningGate.cjs qa/testModelLayout.cjs qa/test-supervision.cjs qa/test15.cjs qa/test16.cjs qa/test17.cjs qa/test18.cjs qa/test19.cjs qa/test22.cjs qa/test22-integration.cjs qa/test23.cjs qa/test24.cjs)
+          expanded=(qa/test-display-mode.cjs qa/test-motion-timing.cjs qa/test-team-display.cjs)
+          (cd candidate && node --test --test-reporter=tap "${required[@]}") | tee evidence/required.log
+          (cd candidate && node --test --test-reporter=tap "${required[@]}" "${expanded[@]}") | tee evidence/expanded.log
+          grep -Fx '# pass 117' evidence/required.log
+          grep -Fx '# pass 126' evidence/expanded.log
+          for report in evidence/required.log evidence/expanded.log; do
+            grep -Fx '# fail 0' "$report"
+            grep -Fx '# skipped 0' "$report"
+          done
+      - name: Re-run the original supervisor, S03 and S24 Chromium suites
+        run: |
+          set -euo pipefail
+          npm --prefix candidate install --no-save --no-package-lock --ignore-scripts playwright@1.57.0
+          node candidate/node_modules/playwright/cli.js install chromium
+          (cd candidate && node qa/supervisor-name-browser.cjs) > evidence/supervisor-browser.log
+          (cd candidate && node qa/s24-browser.cjs) > evidence/s24-browser.log
+          jq -e 'length == 3 and all(.[]; .name == "Dr. Lamiaa Elmenshawy" and .inside and .intro.withinFrame and .intro.clearance >= 0 and (.intro.overflow | not))' candidate/artifacts/supervisor-name/summary.json
+          jq -e 'length == 6 and all(.[]; .metrics.sameOriginal and .metrics.pedestalVisibility == "hidden" and .closingWorld.sameShield and .closingWorld.sameMesh)' candidate/artifacts/s24-original-shield-continuity/summary.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          run-id: ${{ env.PRIOR_RUN }}
+          github-token: ${{ github.token }}
+          path: prior
+      - name: Restore and check the last deployed archive
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' "$PRIOR_TAR_SHA" prior/artifact.tar | sha256sum -c -
+          mkdir stage
+          tar -xf prior/artifact.tar -C stage
+          test ! -e stage/original-shield-review
+          test "$(find stage -type f | wc -l)" -eq 104
+          (cd stage && find . -type f -print0 | sort -z | xargs -0 sha256sum) > evidence/prior-files.sha256
+          node .github/original-shield/site.mjs baseline stage "$LIVE" evidence/prior-live.json
+      - name: Stage and render the combined preview at its actual path
+        run: |
+          set -euo pipefail
+          npm --prefix candidate run build -- --base "${SITE_BASE}original-shield-review/" | tee evidence/route-build.log
+          node tools/stage-draft.mjs candidate/dist "$SOURCE_SHA"
+          node .github/original-shield/site.mjs label candidate/dist
+          mv candidate/dist stage/original-shield-review
+          (cd stage && sha256sum -c ../evidence/prior-files.sha256) | tee evidence/prior-preservation.log
+          node .github/original-shield/site.mjs manifest stage evidence/prior-live.json evidence/site.json
+          mkdir serve
+          ln -s "$PWD/stage" serve/arena-2-draft-preview
+          python3 -m http.server 8800 --bind 127.0.0.1 --directory serve > evidence/server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          source tools/server.sh
+          target="http://127.0.0.1:8800${SITE_BASE}original-shield-review/"
+          wait_for_preview "$target"
+          NODE_PATH="$PWD/candidate/node_modules" node .github/original-shield/smoke.cjs "$target" evidence/staged
+      - name: Sanitize QA log paths
+        if: always()
+        run: |
+          node tools/sanitize.mjs evidence
+          if test -d candidate/artifacts; then node tools/sanitize.mjs candidate/artifacts; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: original-shield-combined-qa
+          path: |
+            evidence/
+            candidate/artifacts/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: original-shield-site-manifest
+          path: evidence/site.json
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: stage
+
+  publish:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}original-shield-review/
+    steps:
+      - name: Confirm this is still hosting main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - uses: actions/deploy-pages@v4
+        id: pages
+
+  verify:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: original-shield-site-manifest
+          path: manifest
+      - name: Verify exact live files and browser interaction
+        run: |
+          set -euo pipefail
+          mkdir live
+          node .github/original-shield/site.mjs live "$LIVE" manifest/site.json live/preservation.json
+          npm install --prefix tools --no-save --no-package-lock --ignore-scripts playwright@1.57.0
+          node tools/node_modules/playwright/cli.js install chromium
+          NODE_PATH="$PWD/tools/node_modules" node .github/original-shield/smoke.cjs "${LIVE}original-shield-review/" live/browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: original-shield-live-verification
+          path: live/
+          if-no-files-found: error
+          retention-days: 30
