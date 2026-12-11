@@ -113,6 +113,64 @@ async function main() {
     return { problem, objectives, architecture, architectureMorph: true, reverseNavigation: true };
   }
 
+
+  async function reviewS15() {
+    for (let i = 0; i < 10; i++) {
+      await page.keyboard.press("ArrowRight");
+      await page.waitForTimeout(35);
+    }
+    await slide("comparison");
+    await page.waitForFunction(() => {
+      const stages = [...document.querySelectorAll(".mc-stage")];
+      return stages.length === 22 && stages.every(el => Number(getComputedStyle(el).opacity) > .98);
+    });
+    const data = await page.evaluate(() => {
+      const rect = el => {
+        const r = el.getBoundingClientRect();
+        return { left:r.left, top:r.top, right:r.right, bottom:r.bottom };
+      };
+      const frame = document.querySelector(".frame");
+      const slide = document.querySelector(".mc-slide");
+      const table = document.querySelector(".mc-table");
+      const insight = document.querySelector(".mc-insight");
+      const footer = document.querySelector(".comparison-canvas .deck-bar");
+      const cells = [...table.querySelectorAll("tbody td")];
+      return {
+        number: document.querySelector(".comparison-canvas .deck-bar time strong")?.textContent?.trim(),
+        denominator: document.querySelector(".comparison-canvas .deck-bar time span")?.textContent?.trim(),
+        status: document.querySelector(".mc-status")?.textContent?.trim(),
+        verified: slide.dataset.verified,
+        integrationVerified: slide.dataset.integrationVerified,
+        models: [...table.querySelectorAll("tbody th")].map(el => el.textContent.trim()),
+        headers: [...table.querySelectorAll("thead th")].map(el => el.textContent.trim()),
+        pendingCount: cells.filter(el => el.dataset.pending === "true" && el.textContent.trim() === "Pending").length,
+        bestCount: table.querySelectorAll(".mc-best").length,
+        integratedCount: table.querySelectorAll(".mc-integrated").length,
+        f1Focus: table.querySelector('th[data-metric="f1Macro"]')?.classList.contains("mc-f1-col"),
+        frame: rect(frame), table: rect(table), insight: rect(insight), footer: rect(footer),
+        documentOverflow: [document.documentElement.scrollWidth-innerWidth, document.documentElement.scrollHeight-innerHeight],
+      };
+    });
+    assert.equal(data.number, "15");
+    assert.equal(data.denominator, "/ 24");
+    assert.equal(data.status, "DRAFT · RESULTS PENDING");
+    assert.equal(data.verified, "false");
+    assert.equal(data.integrationVerified, "false");
+    assert.deepEqual(data.models, ["Decision Tree", "Random Forest", "XGBoost"]);
+    assert.deepEqual(data.headers, ["Model", "Accuracy", "Macro Precision", "Macro Recall", "Macro F1"]);
+    assert.equal(data.pendingCount, 12);
+    assert.equal(data.bestCount, 0);
+    assert.equal(data.integratedCount, 0);
+    assert.equal(data.f1Focus, true);
+    assert.ok(data.table.left >= data.frame.left && data.table.right <= data.frame.right);
+    assert.ok(data.table.top >= data.frame.top && data.table.bottom < data.insight.top);
+    assert.ok(data.insight.bottom < data.footer.top);
+    assert.ok(data.footer.top-data.insight.bottom >= 20);
+    assert.deepEqual(data.documentOverflow, [0,0]);
+    await shot("15-model-comparison");
+    return { status:data.status, pending:data.pendingCount, footerClearance:Math.round((data.footer.top-data.insight.bottom)*100)/100, f1Focus:data.f1Focus };
+  }
+
   try {
     const url = new URL(address);
     url.searchParams.set("mode", "projector");
@@ -157,6 +215,7 @@ async function main() {
     assert.equal(await page.locator(".intro-points li:first-child p").textContent(), expectedCopy);
     await shot("03-intro");
     const copy = await reviewCopy();
+    const s15 = await reviewS15();
 
     await page.keyboard.press("End");
     await conclusionReady();
@@ -235,7 +294,7 @@ async function main() {
     assert.deepEqual(errors, []);
     assert.deepEqual(failures, []);
     const result = { source: expectedSha, chromium: browser.version(), url: url.href, supervisor: expectedName,
-      intro: expectedCopy, copy, s22, s23, conclusion: geometry, closing, returned, errors, failures };
+      intro: expectedCopy, copy, s15, s22, s23, conclusion: geometry, closing, returned, errors, failures };
     await writeFile(join(out, "summary.json"), JSON.stringify(result, null, 2) + "\n");
     console.log(JSON.stringify(result));
   } catch (error) {

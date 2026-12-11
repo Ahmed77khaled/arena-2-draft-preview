@@ -11,15 +11,16 @@ concurrency:
   group: isolated-draft-review
   cancel-in-progress: false
 env:
-  SOURCE_SHA: f1990ae7d0e12f7fa405bc08b351804235122a6d
-  SOURCE_BRANCH: codex/stable-presentation-integration
+  SOURCE_SHA: f1b099553f119c70aeaaa864e3e0f3d5f5fdf8aa
+  SOURCE_BRANCH: chatgpt/s15-stable-integration
   SITE_BASE: /arena-2-draft-preview/
   LIVE: https://ahmed77khaled.github.io/arena-2-draft-preview/
-  PRIOR_HOST: 2ffd1ada2829ee7c8fa9903229c0fab48fb93603
-  PRIOR_RUN: 48848460713
-  PRIOR_ARTIFACT: 16555969569
-  PRIOR_ZIP_SHA: b8394398001c433bc55a575190f0e939f4ebf2b0509b30e0d86e8c5ed79fed97
-  PRIOR_TAR_SHA: c08e7a20466e56b2f873c1811a36293e1534c9c43e719f9a50ca50054c9a333f
+  PRIOR_HOST: ba1b8f8998eaa6a74a0dec37b71b58656adffafc
+  PRIOR_RUN: 48866275483
+  PRIOR_ARTIFACT: 16565930243
+  PRIOR_ZIP_SHA: 3b615bf21cc40df57f9f918cfeaca9dee98203f56bffae88707b2b4989c46d80
+  PRIOR_TAR_SHA: 969ad20ccaffa895f9e9ec5d63c053f4a35f9eb49fcd8fc65e2c835f37cda79f
+  PRESENTATION_CLEAN_STAGE: '1'
 
 jobs:
   prepare:
@@ -57,8 +58,8 @@ jobs:
           expanded=(qa/test-display-mode.cjs qa/test-motion-timing.cjs qa/test-team-display.cjs qa/test-presenter01-copy.cjs)
           (cd candidate && node --test --test-reporter=tap "${required[@]}") | tee evidence/required.log
           (cd candidate && node --test --test-reporter=tap "${required[@]}" "${expanded[@]}") | tee evidence/expanded.log
-          grep -Fx '# pass 118' evidence/required.log
-          grep -Fx '# pass 130' evidence/expanded.log
+          grep -Fx '# pass 120' evidence/required.log
+          grep -Fx '# pass 132' evidence/expanded.log
           for report in evidence/required.log evidence/expanded.log; do
             grep -Fx '# fail 0' "$report"
             grep -Fx '# skipped 0' "$report"
@@ -72,6 +73,8 @@ jobs:
           jq -e 'length == 6 and all(.[]; .architectureMorph and .s04.footerClearance > 0 and .s05.footerClearance > 0 and .s06.footerClearance > 0)' candidate/artifacts/presenter01-s04-s05/summary.json
           (cd candidate && node qa/supervisor-name-browser.cjs) > evidence/supervisor-browser.log
           (cd candidate && node qa/s24-browser.cjs) > evidence/s24-browser.log
+          (cd candidate && node qa/s15-progressive-browser.cjs) > evidence/s15-browser.log
+          jq -e 'length == 4 and all(.[]; .pending == 12 and .footerClearance >= 20 and .noOverflow and .errors == 0)' candidate/artifacts/s15/summary.json
           jq -e 'length == 3 and all(.[]; .name == "Dr. Lamiaa Elmenshawy" and .inside and .intro.withinFrame and .intro.clearance >= 0 and (.intro.overflow | not))' candidate/artifacts/supervisor-name/summary.json
           jq -e 'length == 6 and all(.[]; .metrics.sameOriginal and .metrics.pedestalVisibility == "hidden" and .closingWorld.sameShield and .closingWorld.sameMesh)' candidate/artifacts/final-shield-continuity/summary.json
       - name: Restore, back up and check the last deployed archive
@@ -100,6 +103,7 @@ jobs:
           npm --prefix candidate run build -- --base "${SITE_BASE}final-shield-review/" | tee evidence/route-build.log
           node tools/stage-draft.mjs candidate/dist "$SOURCE_SHA"
           node .github/stable-presentation/site.mjs label candidate/dist
+          node .github/stable-presentation/clean-candidate.mjs candidate/dist "$SOURCE_SHA"
           mv stage/final-shield-review prior/previous-stable-route
           mv candidate/dist stage/final-shield-review
           node .github/stable-presentation/site.mjs manifest stage evidence/prior-live.json evidence/site.json

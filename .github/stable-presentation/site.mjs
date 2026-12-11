@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 const newPath = "final-shield-review/";
 const source = process.env.SOURCE_SHA;
-const previousSource = "d0afa2810445f45cc42fe69fa5fb633cdfe89e33";
+const previousSource = "f1990ae7d0e12f7fa405bc08b351804235122a6d";
 assert.match(source ?? "", /^[a-f0-9]{40}$/);
 assert.notEqual(source, previousSource);
 const prior = [
@@ -152,7 +152,8 @@ switch (command) {
     }
     const landing = await request(site, newPath);
     assert.equal(landing.status, 200);
-    assert.match(landing.bytes.toString(), /FINAL SHIELD REVIEW/);
+    assert.ok(!landing.bytes.toString().includes("FINAL SHIELD REVIEW"));
+    assert.ok(landing.bytes.toString().includes(source));
     assert.equal(hash(landing.bytes), manifest.replacement.find(file => file.path === newPath + "index.html").sha256);
     await writeFile(output, JSON.stringify({ source, priorRoutes: prior.length,
       priorFiles: manifest.files.length, replacementFiles: manifest.replacement.length, totalFiles: files.length, exactHashes: true }, null, 2) + "\n");
