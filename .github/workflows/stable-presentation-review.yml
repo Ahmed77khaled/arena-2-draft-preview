@@ -1,0 +1,191 @@
+name: Stable presentation review
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stable-presentation-review.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: isolated-draft-review
+  cancel-in-progress: false
+env:
+  SOURCE_SHA: f1990ae7d0e12f7fa405bc08b351804235122a6d
+  SOURCE_BRANCH: codex/stable-presentation-integration
+  SITE_BASE: /arena-2-draft-preview/
+  LIVE: https://ahmed77khaled.github.io/arena-2-draft-preview/
+  PRIOR_HOST: 2ffd1ada2829ee7c8fa9903229c0fab48fb93603
+  PRIOR_RUN: 48848460713
+  PRIOR_ARTIFACT: 16555969569
+  PRIOR_ZIP_SHA: b8394398001c433bc55a575190f0e939f4ebf2b0509b30e0d86e8c5ed79fed97
+  PRIOR_TAR_SHA: c08e7a20466e56b2f873c1811a36293e1534c9c43e719f9a50ca50054c9a333f
+
+jobs:
+  prepare:
+    if: github.repository == 'Ahmed77khaled/arena-2-draft-preview' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/checkout@v4
+        with:
+          repository: Ahmed77khaled/arena-2
+          ref: ${{ env.SOURCE_SHA }}
+          fetch-depth: 2
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Pin source and run combined regression tests
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          test "$(git -C candidate rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse HEAD^)" = "$PRIOR_HOST"
+          test "$(git -C candidate rev-parse HEAD^)" = "d0afa2810445f45cc42fe69fa5fb633cdfe89e33"
+          bash .github/stable-presentation/verify-refs.sh
+          test "$(git ls-remote https://github.com/Ahmed77khaled/arena-2.git "refs/heads/$SOURCE_BRANCH" | cut -f1)" = "$SOURCE_SHA"
+          printf '%s\n' "$SOURCE_SHA" > evidence/candidate-sha.txt
+          npm --prefix candidate ci | tee evidence/npm-ci.log
+          npm --prefix candidate run build | tee evidence/build.log
+          required=(qa/test08.cjs qa/test09.cjs qa/testTouch.cjs qa/testStructure.cjs qa/testOpeningGate.cjs qa/testModelLayout.cjs qa/test-supervision.cjs qa/test15.cjs qa/test16.cjs qa/test17.cjs qa/test18.cjs qa/test19.cjs qa/test22.cjs qa/test22-integration.cjs qa/test23.cjs qa/test24.cjs)
+          expanded=(qa/test-display-mode.cjs qa/test-motion-timing.cjs qa/test-team-display.cjs qa/test-presenter01-copy.cjs)
+          (cd candidate && node --test --test-reporter=tap "${required[@]}") | tee evidence/required.log
+          (cd candidate && node --test --test-reporter=tap "${required[@]}" "${expanded[@]}") | tee evidence/expanded.log
+          grep -Fx '# pass 118' evidence/required.log
+          grep -Fx '# pass 130' evidence/expanded.log
+          for report in evidence/required.log evidence/expanded.log; do
+            grep -Fx '# fail 0' "$report"
+            grep -Fx '# skipped 0' "$report"
+          done
+      - name: Re-run S04–06, S22–24, supervision and S03 in Chromium
+        run: |
+          set -euo pipefail
+          npm --prefix candidate install --no-save --no-package-lock --ignore-scripts playwright@1.57.0
+          node candidate/node_modules/playwright/cli.js install chromium
+          (cd candidate && node qa/presenter01-copy-browser.cjs) > evidence/presenter-browser.log
+          jq -e 'length == 6 and all(.[]; .architectureMorph and .s04.footerClearance > 0 and .s05.footerClearance > 0 and .s06.footerClearance > 0)' candidate/artifacts/presenter01-s04-s05/summary.json
+          (cd candidate && node qa/supervisor-name-browser.cjs) > evidence/supervisor-browser.log
+          (cd candidate && node qa/s24-browser.cjs) > evidence/s24-browser.log
+          jq -e 'length == 3 and all(.[]; .name == "Dr. Lamiaa Elmenshawy" and .inside and .intro.withinFrame and .intro.clearance >= 0 and (.intro.overflow | not))' candidate/artifacts/supervisor-name/summary.json
+          jq -e 'length == 6 and all(.[]; .metrics.sameOriginal and .metrics.pedestalVisibility == "hidden" and .closingWorld.sameShield and .closingWorld.sameMesh)' candidate/artifacts/final-shield-continuity/summary.json
+      - name: Restore, back up and check the last deployed archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p prior
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRIOR_RUN" --jq '.conclusion + ":" + .head_sha' | grep -Fx "success:$PRIOR_HOST"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$PRIOR_ARTIFACT/zip" > prior/verified-prior-pages.zip
+          printf '%s  %s\n' "$PRIOR_ZIP_SHA" prior/verified-prior-pages.zip | sha256sum -c
+          test "$(wc -c < prior/verified-prior-pages.zip)" -eq 10819481
+          unzip -t prior/verified-prior-pages.zip
+          unzip -p prior/verified-prior-pages.zip artifact.tar > prior/artifact.tar
+          python3 .github/final-shield/extract-pages.py prior/artifact.tar stage "$PRIOR_TAR_SHA" 130
+          node .github/stable-presentation/site.mjs baseline stage "$LIVE" evidence/prior-live.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stable-presentation-rollback
+          path: prior/verified-prior-pages.zip
+          if-no-files-found: error
+          retention-days: 90
+      - name: Stage and render the combined preview at its actual path
+        run: |
+          set -euo pipefail
+          npm --prefix candidate run build -- --base "${SITE_BASE}final-shield-review/" | tee evidence/route-build.log
+          node tools/stage-draft.mjs candidate/dist "$SOURCE_SHA"
+          node .github/stable-presentation/site.mjs label candidate/dist
+          mv stage/final-shield-review prior/previous-stable-route
+          mv candidate/dist stage/final-shield-review
+          node .github/stable-presentation/site.mjs manifest stage evidence/prior-live.json evidence/site.json
+          mkdir serve
+          ln -s "$PWD/stage" serve/arena-2-draft-preview
+          python3 -m http.server 8800 --bind 127.0.0.1 --directory serve > evidence/server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          source tools/server.sh
+          target="http://127.0.0.1:8800${SITE_BASE}final-shield-review/"
+          wait_for_preview "$target"
+          NODE_PATH="$PWD/candidate/node_modules" node .github/stable-presentation/smoke.cjs "$target" evidence/staged
+      - name: Sanitize QA log paths
+        if: always()
+        run: |
+          node tools/sanitize.mjs evidence
+          if test -d candidate/artifacts; then node tools/sanitize.mjs candidate/artifacts; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stable-presentation-combined-qa
+          path: |
+            evidence/
+            candidate/artifacts/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stable-presentation-site-manifest
+          path: evidence/site.json
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: stage
+
+  publish:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}final-shield-review/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm the hosting head and protected source refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          bash .github/stable-presentation/verify-refs.sh
+      - uses: actions/deploy-pages@v4
+        id: pages
+
+  verify:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: stable-presentation-site-manifest
+          path: manifest
+      - name: Verify exact live files and browser interaction
+        run: |
+          set -euo pipefail
+          mkdir live
+          node .github/stable-presentation/site.mjs live "$LIVE" manifest/site.json live/preservation.json
+          npm install --prefix tools --no-save --no-package-lock --ignore-scripts playwright@1.57.0
+          node tools/node_modules/playwright/cli.js install chromium
+          NODE_PATH="$PWD/tools/node_modules" node .github/stable-presentation/smoke.cjs "${LIVE}final-shield-review/" live/browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stable-presentation-live-verification
+          path: live/
+          if-no-files-found: error
+          retention-days: 30
