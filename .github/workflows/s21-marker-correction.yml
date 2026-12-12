@@ -1,0 +1,138 @@
+name: D-76 stable route metadata correction
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/s21-marker-correction.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: isolated-draft-review
+  cancel-in-progress: false
+env:
+  SOURCE_SHA: 76ae8767a9f593f1b6238bf8c484934d92fbf9a9
+  SOURCE_BRANCH: chatgpt/s21-cyber-handoff
+  PRIOR_HOST: 6039cea8712bb8d52748cb9e681a43d479592d4d
+  PRIOR_RUN: 48956727336
+  LIVE: https://ahmed77khaled.github.io/arena-2-draft-preview/
+jobs:
+  prepare:
+    if: github.repository == 'Ahmed77khaled/arena-2-draft-preview' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore and verify exact live baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$PRIOR_HOST"
+          bash .github/s21-stable/verify-refs.sh
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRIOR_RUN" --jq '.conclusion + ":" + .head_sha' | grep -Fx "success:$PRIOR_HOST"
+          mkdir prior evidence
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16609766811/zip" > prior/pages.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16609492288/zip" > prior/manifest.zip
+          printf '%s  %s\n' 9b6d07370105d7a0831444ac561c57ed6615e10a8ee130c40e17cc0fd3dda5f6 prior/pages.zip d75156be9176b85795ebb2de8ceb8364e00c39dc3434dafa7042921b2a80f70c prior/manifest.zip | sha256sum -c
+          unzip -tq prior/pages.zip
+          unzip -tq prior/manifest.zip
+          unzip -p prior/pages.zip artifact.tar > prior/artifact.tar
+          unzip -p prior/manifest.zip site.json > prior/site.json
+          python3 .github/final-shield/extract-pages.py prior/artifact.tar stage e0c47c883a6b13a23342c3410fb4facefcba7ade97efaf0e45b670f0662cf005 132
+          node .github/s21-stable/stage.mjs live prior/site.json "$LIVE" evidence/baseline.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: s21-marker-rollback
+          path: prior/pages.zip
+          if-no-files-found: error
+          retention-days: 90
+      - name: Correct marker only and verify all other hashes
+        run: |
+          set -euo pipefail
+          python3 .github/s21-marker/patch.py stage prior/site.json evidence/site.json | tee evidence/patch.log
+          mkdir serve
+          ln -s "$PWD/stage" serve/arena-2-draft-preview
+          python3 -m http.server 8800 --bind 127.0.0.1 --directory serve > evidence/server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          source tools/server.sh
+          wait_for_preview "http://127.0.0.1:8800/arena-2-draft-preview/final-shield-review/"
+          node .github/s21-stable/stage.mjs live evidence/site.json "http://127.0.0.1:8800/arena-2-draft-preview/" evidence/staged.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: s21-marker-manifest
+          path: evidence/site.json
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s21-marker-staged-evidence
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: stage
+  publish:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}final-shield-review/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm hosting head and protected refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          bash .github/s21-stable/verify-refs.sh
+      - uses: actions/deploy-pages@v4
+        id: pages
+  verify:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: s21-marker-manifest
+          path: manifest
+      - name: Verify exact live hashes and corrected marker
+        run: |
+          set -euo pipefail
+          mkdir live
+          node .github/s21-stable/stage.mjs live manifest/site.json "$LIVE" live/preservation.json
+          curl --fail --silent --show-error --retry 4 "${LIVE}final-shield-review/draft-source.json?d76=$GITHUB_RUN_ID" > live/draft-source.json
+          echo "76a87c1f5dcdc662d7bf51f446e7425c0e2562b35d9816a781fc615a5ed82505  live/draft-source.json" | sha256sum -c
+          python3 -c 'import json; x=json.load(open("live/draft-source.json")); assert x["builtSlides"]==list(range(1,25)); assert x["sha"]=="76ae8767a9f593f1b6238bf8c484934d92fbf9a9"; print("Verified live marker: 24/24.")'
+          npm install --prefix tools --no-save --no-package-lock --ignore-scripts playwright@1.57.0
+          node tools/node_modules/playwright/cli.js install chromium
+          NODE_PATH="$PWD/tools/node_modules" node .github/s21-stable/smoke.cjs "${LIVE}final-shield-review/" live/s21
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s21-marker-live-verification
+          path: live/
+          if-no-files-found: error
+          retention-days: 30
