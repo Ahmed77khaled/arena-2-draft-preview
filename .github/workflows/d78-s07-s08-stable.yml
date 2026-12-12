@@ -1,0 +1,274 @@
+name: D78 S07 S08 stable route publication
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/d78-s07-s08-stable.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: isolated-draft-review
+  cancel-in-progress: false
+env:
+  SOURCE_SHA: c234105164c65a194ed9148514a9bb535056d1c0
+  PREVIOUS_SOURCE: 76ae8767a9f593f1b6238bf8c484934d92fbf9a9
+  PRIOR_HOST: 98577fb87451efdf148624572066a2f198ef1356
+  PRIOR_RUN: 48958251528
+  SITE_BASE: /arena-2-draft-preview/final-shield-review/
+  LIVE: https://ahmed77khaled.github.io/arena-2-draft-preview/
+  PRESENTATION_CLEAN_STAGE: '1'
+jobs:
+  prepare:
+    if: github.repository == 'Ahmed77khaled/arena-2-draft-preview' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/checkout@v4
+        with:
+          repository: Ahmed77khaled/arena-2
+          ref: ${{ env.SOURCE_SHA }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore exact D76 baseline and verify protected refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$PRIOR_HOST"
+          test "$(git -C candidate rev-parse HEAD)" = "$SOURCE_SHA"
+          bash .github/s21-stable/verify-refs.sh
+          test "$(git ls-remote https://github.com/Ahmed77khaled/arena-2.git refs/heads/chatgpt/d77-s07-s08-lineage | cut -f1)" = "$SOURCE_SHA"
+          test "$(git ls-remote https://github.com/Ahmed77khaled/arena-2.git refs/heads/qa/d77-s07-s08-lineage | cut -f1)" = "bc6e51cf6c7c116694a9e709e00645d36dc9f50d"
+          gh api "repos/Ahmed77khaled/arena-2/actions/runs/48974559000" --jq '.conclusion + ":" + .head_sha' | grep -Fx "success:bc6e51cf6c7c116694a9e709e00645d36dc9f50d"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRIOR_RUN" --jq '.conclusion + ":" + .head_sha' | grep -Fx "success:$PRIOR_HOST"
+          mkdir prior evidence
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16609838578/zip" > prior/pages.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16609514234/zip" > prior/manifest.zip
+          printf '%s  %s\n' 15fe760fe9738a3a015020d6c38ebf47d136d7e8e912c9d9bf61e52c613ed701 prior/pages.zip ddd3a09fc68b9439571ad043c37439f958d7bc979a4ba38ccbf477268e39e146 prior/manifest.zip | sha256sum -c
+          unzip -tq prior/pages.zip
+          unzip -tq prior/manifest.zip
+          unzip -p prior/pages.zip artifact.tar > prior/artifact.tar
+          unzip -p prior/manifest.zip site.json > prior/site.json
+          python3 .github/final-shield/extract-pages.py prior/artifact.tar stage 4bf9197cd4156be47de7c188d7d73cb362e3873ec6bc634a248f3859cdc42d0f 132
+          SOURCE_SHA="$PREVIOUS_SOURCE" node .github/s21-stable/stage.mjs live prior/site.json "$LIVE" evidence/baseline.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d78-rollback
+          path: prior/pages.zip
+          if-no-files-found: error
+          retention-days: 90
+      - name: Build exact candidate and replace only stable JS HTML and marker
+        run: |
+          set -euo pipefail
+          npm --prefix candidate ci
+          npm --prefix candidate run build -- --base "$SITE_BASE" | tee evidence/build.log
+          python3 - <<'PY'
+          import hashlib,json,pathlib,re,os
+          P=pathlib.Path
+          root=P("stage")
+          built=P("candidate/dist")
+          route="final-shield-review/"
+          source=os.environ["SOURCE_SHA"]
+          prior=os.environ["PREVIOUS_SOURCE"]
+          m=json.loads(P("prior/site.json").read_text())
+          def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          def hashes(root):
+           out={}
+           for p in root.rglob("*"):
+            assert not p.is_symlink(),p
+            if p.is_file():out[p.relative_to(root).as_posix()]=sha(p)
+           return out
+          old={x["path"]:x["sha256"] for x in m["files"]+m["replacement"]}
+          assert m["source"]==prior and len(m["routes"])==9 and len(m["files"])==117 and len(m["replacement"])==15
+          assert len(old)==132 and hashes(root)==old
+          index=route+"index.html"; marker=route+"draft-source.json"
+          oldjs=[p for p in old if re.fullmatch(route+r"assets/index-[\w-]+\.js",p)]
+          newjs=[route+p for p in hashes(built) if re.fullmatch(r"assets/index-[\w-]+\.js",p)]
+          assert len(oldjs)==len(newjs)==1 and oldjs!=newjs
+          oldjs,newjs=oldjs[0],newjs[0]
+          bh=hashes(built)
+          expected={p[len(route):]:h for p,h in old.items() if p.startswith(route+"assets/") or p.startswith(route+"evidence/")}
+          expected.pop(oldjs[len(route):])
+          actual={p:h for p,h in bh.items() if p not in ("index.html",newjs[len(route):])}
+          assert actual==expected,(actual,expected)
+          assert bh[newjs[len(route):]]!=old[oldjs]
+          oldhtml=(root/index).read_text()
+          newhtml=(built/"index.html").read_text()
+          overlay=r"draft-review-notice|FINAL SHIELD REVIEW|draft-review\.(?:css|js)"
+          assert not re.search(overlay,newhtml)
+          meta='    <meta name="robots" content="noindex,nofollow">\n    <meta name="x-ids-source-sha" content="'+source+'">\n'
+          assert newhtml.count("</head>")==1
+          newhtml=newhtml.replace("</head>",meta+"  </head>")
+          assert oldhtml.replace(oldjs,newjs).replace(prior,source)==newhtml,"unexpected HTML difference"
+          assert (root/marker).is_file()
+          data=json.loads((root/marker).read_text())
+          assert data["sha"]==prior and data["builtSlides"]==list(range(1,25)) and data["lastSlide"]==24 and data["closingCard"] is True
+          data["sha"]=source
+          (root/index).write_text(newhtml)
+          (root/marker).write_text(json.dumps(data,indent=2)+"\n")
+          (root/newjs).write_bytes((built/newjs[len(route):]).read_bytes())
+          (root/oldjs).unlink()
+          new=hashes(root)
+          assert len(new)==132
+          assert set(old)-set(new)=={oldjs} and set(new)-set(old)=={newjs}
+          assert {p for p in old.keys()&new.keys() if old[p]!=new[p]}=={index,marker}
+          assert all(new[x["path"]]==x["sha256"] for x in m["files"])
+          m["previousSource"]=prior
+          m["source"]=source
+          m["previousStable"]=m["replacement"]
+          m["replacement"]=[{"path":p,"sha256":h} for p,h in sorted(new.items()) if p.startswith(route)]
+          m["changedFiles"]=[oldjs,newjs,index,marker]
+          m["presentationOverlay"]="absent; provenance marker retained"
+          m["metadataCorrection"]="D-78: D-77 text-only app candidate; 24/24 marker"
+          P("evidence/site.json").write_text(json.dumps(m,indent=2)+"\n")
+          print("D-78: 132 files, 129 unchanged paths, old/new JS, HTML and marker only; all CSS/media/archive bytes preserved.")
+          PY
+      - name: Prepare exact approved browser runner
+        run: |
+          set -euo pipefail
+          cat > d78-browser.cjs <<'JS'
+          const {chromium}=require('playwright'),{spawn}=require('node:child_process'),assert=require('node:assert/strict'),fs=require('node:fs');
+          const [url,out]=process.argv.slice(2);assert.ok(url&&out);
+          fs.mkdirSync(out,{recursive:true});
+          async function ready(){for(let i=0;i<60;i++){try{if((await fetch(url)).ok)return}catch{}await new Promise(r=>setTimeout(r,500))}throw Error('preview unavailable')}
+          const profiles=[['desktop-1440',1440,810,false],['desktop-1280-reduced',1280,720,true],['mobile-landscape',844,390,false],['mobile-landscape-reduced',844,390,true]];
+          async function profile(browser,[name,width,height,reduced]){
+           const ctx=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,reducedMotion:'reduce'}),page=await ctx.newPage(),errors=[];
+           page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
+           const slide=id=>page.waitForFunction(id=>document.querySelector('.frame')?.dataset.slide===id,id,{timeout:15000});
+           const key=async k=>{await page.keyboard.press(k);await page.waitForTimeout(90)};
+           const shot=label=>page.screenshot({path:out+'/'+name+'-'+label+'.png'});
+           const inspect=async id=>{
+            const is7=id==='dataset',selector=is7?'.ds-stat-sub':'.pre-tag',count=is7?'.ds-stat-value span':'.pre-rows-value span',expected=is7?'2,099,976':'2,084,722';
+            await page.waitForFunction(({selector,count,expected})=>{const root=document.querySelector('.slide[data-active="true"]'),e=root?.querySelector(selector),n=root?.querySelector(count);if(!e||n?.textContent?.trim()!==expected)return false;for(let p=e;p;p=p.parentElement){let s=getComputedStyle(p);if(Number(s.opacity)<.98||s.visibility==='hidden'||s.display==='none')return false;}return true;},{selector,count,expected},{timeout:25000});
+            if(!reduced)await page.waitForTimeout(800);
+            const g=await page.evaluate(is7=>{const r=document.querySelector('.slide[data-active="true"]'),q=s=>r.querySelector(s),rect=e=>{let b=e.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom,width:b.width,height:b.height}},t=is7?q('.ds-stat-sub'):q('.pre-tag'),range=document.createRange();range.selectNodeContents(t);const textBox=rect(range),frame=rect(document.querySelector('.frame')),footer=rect(q('.deck-bar'));return {text:t.textContent.trim(),textBox,frame,footer,container:rect(t),lead:is7?null:rect(q('.pre-slide .plain-lead')),next:is7?rect(q('.ds-stat-row')):rect(q('.pre-src')),final:is7?rect(q('.ds-stats')):rect(q('.pre-rows-value')),equation:is7?null:rect(q('.pre-math')),cards:r.querySelectorAll('.pre-step').length,bodyText:r.innerText,overflow:[document.documentElement.scrollWidth-innerWidth,document.documentElement.scrollHeight-innerHeight]};},is7);
+            assert.equal(g.text,is7?'Traffic records from the CIC-IDS2017 flow dataset.':'ORIGINAL CLEANED DATASET');
+            assert.ok(g.textBox.width>0&&g.textBox.height>0);
+            assert.ok(g.textBox.left>=g.frame.left-1&&g.textBox.right<=g.frame.right+1&&g.textBox.bottom<=g.footer.top+1,'copy outside visible frame');
+            assert.ok(g.textBox.left>=g.container.left-1&&g.textBox.right<=g.container.right+1,'copy overflow');
+            assert.deepEqual(g.overflow,[0,0]);
+            assert.ok(g.final.bottom<=g.footer.top+1,'content overlaps footer');
+            if(is7){assert.ok(g.textBox.bottom<=g.next.top+1,'stat description overlaps next row');for(const n of ['2,099,976','91','371,624','322,078','496,641','362,076','547,557'])assert.ok(g.bodyText.includes(n),n);}
+            else{assert.ok(g.bodyText.includes('Original cleaning run: clean each CSV, then combine records.'));assert.equal(g.cards,6);for(const n of ['2,099,976','15,253','2,084,722','85 columns','91 SOURCE COLUMNS'])assert.ok(g.bodyText.includes(n),n);assert.ok(g.lead.bottom<=g.next.top+1,'subtitle overlaps CSVs');assert.ok(g.textBox.bottom<=g.final.top+1,'tag overlaps counter');assert.ok(g.final.bottom<=g.equation.top+1,'counter overlaps equation');assert.ok(g.equation.bottom<=g.footer.top+1,'equation overlaps footer');}
+            delete g.bodyText;return g;
+           };
+           try{
+            await page.goto(url,{waitUntil:'networkidle'});await key('ArrowRight');await page.waitForFunction(()=>document.querySelector('.frame')?.dataset.openingState==='complete',null,{timeout:8000});await key('ArrowRight');await slide('team');await page.waitForFunction(()=>document.querySelector('.frame')?.dataset.supervision==='idle',null,{timeout:12000});
+            for(let i=0;i<5;i++)await key('ArrowRight');await slide('dataset');await key('ArrowLeft');await slide('architecture');
+            await page.emulateMedia({reducedMotion:reduced?'reduce':'no-preference'});await key('ArrowRight');await slide('dataset');const s7=await inspect('dataset');await shot('s07');
+            await key('ArrowRight');await slide('preprocessing');const s8=await inspect('preprocessing');await shot('s08');await key('ArrowRight');await slide('features');await key('ArrowLeft');await slide('preprocessing');await inspect('preprocessing');await shot('s08-reentry');
+            await key('ArrowLeft');await slide('dataset');await inspect('dataset');await shot('s07-reentry');
+            if(!reduced){await key('f');await page.waitForFunction(()=>!!document.fullscreenElement,null,{timeout:5000});await inspect('dataset');await shot('s07-fullscreen');await key('ArrowRight');await slide('preprocessing');await inspect('preprocessing');await shot('s08-fullscreen');await key('f');await page.waitForFunction(()=>!document.fullscreenElement,null,{timeout:5000});}
+            assert.deepEqual(errors,[]);return {name,s7,s8,reentry:true,fullscreen:!reduced,errors};
+           }catch(e){await shot('failure').catch(()=>{});throw e}finally{await ctx.close()}
+          }
+          (async()=>{let browser;try{await ready();browser=await chromium.launch({headless:true});let results=[];for(const p of profiles){const a=await profile(browser,p);results.push(a);console.log('D77 RESULT',JSON.stringify(a));fs.writeFileSync(out+'/summary.json',JSON.stringify(results,null,2));}}finally{if(browser)await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          npm --prefix candidate install --no-save --no-package-lock --ignore-scripts playwright@1.57.0
+          node candidate/node_modules/playwright/cli.js install chromium
+      - name: Staged hashes and browser verification
+        run: |
+          set -euo pipefail
+          mkdir serve
+          ln -s "$PWD/stage" serve/arena-2-draft-preview
+          python3 -m http.server 8800 --bind 127.0.0.1 --directory serve > evidence/server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          source tools/server.sh
+          target="http://127.0.0.1:8800$SITE_BASE"
+          wait_for_preview "$target"
+          node .github/s21-stable/stage.mjs live evidence/site.json "http://127.0.0.1:8800/arena-2-draft-preview/" evidence/staged.json
+          NODE_PATH="$PWD/candidate/node_modules" node d78-browser.cjs "$target" evidence/staged-d77
+          NODE_PATH="$PWD/candidate/node_modules" node .github/s21-stable/smoke.cjs "$target" evidence/staged-s21
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d78-staged-evidence
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d78-manifest
+          path: evidence/site.json
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d78-browser-runner
+          path: d78-browser.cjs
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: stage
+  publish:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}final-shield-review/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm host and protected refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          bash .github/s21-stable/verify-refs.sh
+          test "$(git ls-remote https://github.com/Ahmed77khaled/arena-2.git refs/heads/chatgpt/d77-s07-s08-lineage | cut -f1)" = "$SOURCE_SHA"
+          test "$(git ls-remote https://github.com/Ahmed77khaled/arena-2.git refs/heads/qa/d77-s07-s08-lineage | cut -f1)" = "bc6e51cf6c7c116694a9e709e00645d36dc9f50d"
+      - uses: actions/deploy-pages@v4
+        id: pages
+  verify:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: d78-manifest
+          path: manifest
+      - uses: actions/download-artifact@v4
+        with:
+          name: d78-browser-runner
+          path: runner
+      - name: Verify live hashes marker and rendered slides
+        run: |
+          set -euo pipefail
+          mkdir live
+          node .github/s21-stable/stage.mjs live manifest/site.json "$LIVE" live/preservation.json
+          curl --fail --silent --show-error --retry 4 "${LIVE}final-shield-review/draft-source.json?d78=$GITHUB_RUN_ID" > live/draft-source.json
+          python3 -c 'import json,os; x=json.load(open("live/draft-source.json")); assert x["sha"]==os.environ["SOURCE_SHA"]; assert x["builtSlides"]==list(range(1,25)); assert x["lastSlide"]==24 and x["closingCard"] is True; print("Verified live marker 24/24")'
+          npm install --prefix tools --no-save --no-package-lock --ignore-scripts playwright@1.57.0
+          node tools/node_modules/playwright/cli.js install chromium
+          target="${LIVE}final-shield-review/"
+          NODE_PATH="$PWD/tools/node_modules" node runner/d78-browser.cjs "$target" live/d77
+          NODE_PATH="$PWD/tools/node_modules" node .github/s21-stable/smoke.cjs "$target" live/s21
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d78-live-evidence
+          path: live/
+          if-no-files-found: error
+          retention-days: 30
