@@ -11,6 +11,8 @@ concurrency:
   cancel-in-progress: false
 env:
   SOURCE_SHA: c234105164c65a194ed9148514a9bb535056d1c0
+  SOURCE_BRANCH: chatgpt/d77-s07-s08-lineage
+  EXPECTED_PARENT: 512ca1b56f9012881850e7cd6737b9ef9b86a2fa
   PREVIOUS_SOURCE: 76ae8767a9f593f1b6238bf8c484934d92fbf9a9
   PRIOR_HOST: 98577fb87451efdf148624572066a2f198ef1356
   PRIOR_RUN: 48958251528
@@ -41,7 +43,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "$PRIOR_HOST"
+          test "$(git rev-parse HEAD^)" = "$EXPECTED_PARENT"
           test "$(git -C candidate rev-parse HEAD)" = "$SOURCE_SHA"
           bash .github/s21-stable/verify-refs.sh
           test "$(git ls-remote https://github.com/Ahmed77khaled/arena-2.git refs/heads/chatgpt/d77-s07-s08-lineage | cut -f1)" = "$SOURCE_SHA"
