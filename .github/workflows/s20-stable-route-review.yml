@@ -1,0 +1,177 @@
+name: S20 Cyber Portal stable route review
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/s20-stable-route-review.yml']
+
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: isolated-draft-review
+  cancel-in-progress: false
+
+env:
+  SOURCE_SHA: ad18475e39652b1522a4b213866789cd1887f200
+  SOURCE_BRANCH: chatgpt/s20-cyber-portal
+  SOURCE_PARENT: 7995a3a2be0b08c6a3638eab9c8140527281de33
+  PRIOR_HOST: fbcb59f3a9c43e87711b3f4caee587817bc99e2a
+  PRIOR_RUN: 48943238409
+  PRIOR_ZIP_SHA: 45498000f3511047f07ab9400f46476c95889f8143f6d639f8957629666b13d3
+  PRIOR_TAR_SHA: 9e2d9435b6e8043b1c7a8969e687afeb35c87231fa1d71c22bdca9f2dfa9355a
+  PRIOR_MANIFEST_SHA: 15b3b2cf18cf99129c76beab5e8df4bd17ae9bd7fa1a87e8c5136bca1ad2a903
+  SITE_BASE: /arena-2-draft-preview/final-shield-review/
+  LIVE: https://ahmed77khaled.github.io/arena-2-draft-preview/
+  PRESENTATION_CLEAN_STAGE: '1'
+
+jobs:
+  prepare:
+    if: github.repository == 'Ahmed77khaled/arena-2-draft-preview' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/checkout@v4
+        with:
+          repository: Ahmed77khaled/arena-2
+          ref: ${{ env.SOURCE_SHA }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore exact clean-stage baseline and match the live site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir prior evidence
+          test "$(git rev-parse HEAD^)" = "$PRIOR_HOST"
+          test "$(git -C candidate rev-parse HEAD)" = "$SOURCE_SHA"
+          bash .github/s20-stable/verify-refs.sh
+          test "$(git -C candidate rev-parse HEAD)" = "$SOURCE_SHA"
+          gh api "repos/Ahmed77khaled/arena-2/actions/runs/48949891418" --jq '.conclusion + ":" + .head_sha' | grep -Fx "success:$SOURCE_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRIOR_RUN" --jq '.conclusion + ":" + .head_sha' | grep -Fx "success:$PRIOR_HOST"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16604405141/zip" > prior/clean-pages.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16603224777/zip" > prior/clean-manifest.zip
+          printf '%s  %s\n' "$PRIOR_ZIP_SHA" prior/clean-pages.zip "$PRIOR_MANIFEST_SHA" prior/clean-manifest.zip | sha256sum -c
+          test "$(wc -c < prior/clean-pages.zip)" -eq 10827699
+          unzip -tq prior/clean-pages.zip
+          unzip -tq prior/clean-manifest.zip
+          unzip -p prior/clean-pages.zip artifact.tar > prior/artifact.tar
+          unzip -p prior/clean-manifest.zip site.json > prior/site.json
+          python3 .github/final-shield/extract-pages.py prior/artifact.tar stage "$PRIOR_TAR_SHA" 130
+          node .github/s20-stable/stage.mjs baseline prior/site.json "$LIVE" | tee evidence/baseline-http.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: s20-stable-rollback
+          path: prior/clean-pages.zip
+          if-no-files-found: error
+          retention-days: 90
+      - name: Rebuild only the stable route and render the staged result
+        run: |
+          set -euo pipefail
+          npm --prefix candidate ci
+          npm --prefix candidate run build -- --base "$SITE_BASE" | tee evidence/route-build.log
+          node .github/s20-stable/stage.mjs stage prior/site.json stage candidate/dist evidence/site.json | tee evidence/stage.log
+          npm --prefix candidate install --no-save --no-package-lock --ignore-scripts playwright@1.57.0
+          node candidate/node_modules/playwright/cli.js install chromium
+          mkdir serve
+          ln -s "$PWD/stage" serve/arena-2-draft-preview
+          python3 -m http.server 8800 --bind 127.0.0.1 --directory serve > evidence/server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          source tools/server.sh
+          target="http://127.0.0.1:8800$SITE_BASE"
+          wait_for_preview "$target"
+          NODE_PATH="$PWD/candidate/node_modules" node .github/s20-stable/smoke.cjs "$target" evidence/staged-s20
+          NODE_PATH="$PWD/candidate/node_modules" node .github/s19-stable/smoke.cjs "$target" evidence/staged-s19
+          NODE_PATH="$PWD/candidate/node_modules" node .github/s18-stable/smoke.cjs "$target" evidence/staged-s18
+          NODE_PATH="$PWD/candidate/node_modules" node .github/s17-stable/smoke.cjs "$target" evidence/staged-s17
+          S10_SMOKE_ONLY=1 node candidate/qa/s10-v4-browser.cjs "$target" evidence/staged-s10
+          NODE_PATH="$PWD/candidate/node_modules" node .github/stable-presentation/smoke.cjs "$target" evidence/staged-shield
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s20-staged-verification
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: s20-site-manifest
+          path: evidence/site.json
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: stage
+
+  publish:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}final-shield-review/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm hosting head and protected source refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          bash .github/s20-stable/verify-refs.sh
+      - uses: actions/deploy-pages@v4
+        id: pages
+
+  verify:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Ahmed77khaled/arena-2
+          ref: ${{ env.SOURCE_SHA }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: s20-site-manifest
+          path: manifest
+      - name: Check all live bytes, S20, S19, S18, S17, S10 and the overlay-free shield sequence
+        run: |
+          set -euo pipefail
+          mkdir live
+          node .github/s20-stable/stage.mjs live manifest/site.json "$LIVE" live/preservation.json
+          npm --prefix candidate install --no-save --no-package-lock --ignore-scripts playwright@1.57.0
+          node candidate/node_modules/playwright/cli.js install chromium
+          target="${LIVE}final-shield-review/"
+          NODE_PATH="$PWD/candidate/node_modules" node .github/s20-stable/smoke.cjs "$target" live/s20
+          NODE_PATH="$PWD/candidate/node_modules" node .github/s19-stable/smoke.cjs "$target" live/s19
+          NODE_PATH="$PWD/candidate/node_modules" node .github/s18-stable/smoke.cjs "$target" live/s18
+          NODE_PATH="$PWD/candidate/node_modules" node .github/s17-stable/smoke.cjs "$target" live/s17
+          S10_SMOKE_ONLY=1 node candidate/qa/s10-v4-browser.cjs "$target" live/s10
+          NODE_PATH="$PWD/candidate/node_modules" node .github/stable-presentation/smoke.cjs "$target" live/shield
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s20-live-verification
+          path: live/
+          if-no-files-found: error
+          retention-days: 30
