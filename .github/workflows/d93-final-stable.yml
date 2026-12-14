@@ -12,7 +12,7 @@ concurrency:
 env:
   SOURCE_SHA: 0bf35927160218ca11069ff9a2b0ce2508842c0c
   SOURCE_BRANCH: chatgpt/d93-supervision-manual-cue
-  EXPECTED_PARENT: 4ebcdefd0f48a2a614ba0d97df4e04bbc1153d03
+  EXPECTED_PARENT: 137fa315b9a26168a380a3a3e9856866763006f9
   PREVIOUS_SOURCE: f9209bc4034109b678e88d4ee02ecdf4a2cc1b7d
   PRIOR_HOST: 4ebcdefd0f48a2a614ba0d97df4e04bbc1153d03
   PRIOR_RUN: 49222256375
@@ -343,7 +343,7 @@ jobs:
           wait_for_preview "$target"
           node .github/s21-stable/stage.mjs live evidence/site.json "http://127.0.0.1:8800/arena-2-draft-preview/" evidence/staged.json
           NODE_PATH="$PWD/candidate/node_modules" node d93-browser.cjs "$target" evidence/staged-final
-          NODE_PATH="$PWD/candidate/node_modules" node .github/s21-stable/smoke.cjs "$target" evidence/staged-s21
+          NODE_PATH="$PWD/candidate/node_modules" node .github/s21-stable/smoke-d93.cjs "$target" evidence/staged-s21
           NODE_PATH="$PWD/candidate/node_modules" node d93-visual-hosted.cjs "$target" evidence/staged-d93
           NODE_PATH="$PWD/candidate/node_modules" node d93-hybrid-hosted.cjs "$target" evidence/staged-hybrid
           NODE_PATH="$PWD/candidate/node_modules" node d93-supervision-hosted.cjs "$target" evidence/staged-supervision
@@ -429,7 +429,7 @@ jobs:
           node tools/node_modules/playwright/cli.js install chromium
           target="${LIVE}final-shield-review/"
           NODE_PATH="$PWD/tools/node_modules" node runner/d93-browser.cjs "$target" live/final
-          NODE_PATH="$PWD/tools/node_modules" node .github/s21-stable/smoke.cjs "$target" live/s21
+          NODE_PATH="$PWD/tools/node_modules" node .github/s21-stable/smoke-d93.cjs "$target" live/s21
           NODE_PATH="$PWD/tools/node_modules" node runner/d93-visual-hosted.cjs "$target" live/d93
           NODE_PATH="$PWD/tools/node_modules" node runner/d93-hybrid-hosted.cjs "$target" live/hybrid
           NODE_PATH="$PWD/tools/node_modules" node runner/d93-supervision-hosted.cjs "$target" live/supervision
